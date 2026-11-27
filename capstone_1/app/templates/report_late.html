@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% block title %}Late marks{% endblock %}{% block body %}
+<h1>Late-marks report · {{ month.strftime('%B %Y') }}</h1>
+<form class="inline card" method="get"><label>Month<input type="month" name="month" value="{{ month.strftime('%Y-%m') }}"></label><button class="ghost">Show</button>
+<span class="muted">Late = check-in more than 10 minutes after the employee's shift start.</span></form>
+<table><tr><th>Code</th><th>Name</th><th>Department</th><th>Shift</th><th class="num">Late days</th><th class="num">Avg min late</th><th class="num">Max</th><th>Dates</th></tr>
+{% for r in rows %}<tr><td>{{ r.emp_code }}</td><td>{{ r.employee_name }}</td><td>{{ r.department }}</td><td>{{ r.shift_start.strftime('%H:%M') }}</td>
+<td class="num {{ 'late' if r.late_days >= 3 }}">{{ r.late_days }}</td><td class="num">{{ r.avg_minutes_late }}</td><td class="num">{{ r.max_minutes_late }}</td><td style="white-space:normal">{{ r.late_dates }}</td></tr>{% endfor %}</table>
+{% endblock %}

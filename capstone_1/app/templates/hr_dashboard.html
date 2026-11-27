@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% block title %}Dashboard{% endblock %}{% block body %}
+<h1>HR dashboard</h1>
+<form class="inline card" method="get"><label>Month<input type="month" name="month" value="{{ month.strftime('%Y-%m') }}"></label><button class="ghost">Show</button></form>
+<div class="grid">
+<div class="card stat"><div class="l">Active employees</div><div class="n">{{ stats.active }}</div></div>
+<div class="card stat"><div class="l">Pending leave requests</div><div class="n">{{ stats.pending }}</div></div>
+<div class="card stat"><div class="l">Payslips {{ month.strftime('%b %Y') }}</div><div class="n">{{ stats.processed }}</div></div>
+<div class="card stat"><div class="l">Net payout {{ month.strftime('%b %Y') }}</div><div class="n">{{ stats.net|inr }}</div></div>
+</div>
+<h2>Payroll cost by department · {{ month.strftime('%b %Y') }}</h2>
+<table><tr><th>Department</th><th class="num">Headcount</th><th class="num">Gross</th><th class="num">PF</th><th class="num">Tax (TDS)</th><th class="num">Net</th></tr>
+{% for r in cost %}<tr><td>{{ r.dept_name }}</td><td class="num">{{ r.headcount }}</td><td class="num">{{ r.total_gross|inr }}</td><td class="num">{{ r.total_pf|inr }}</td><td class="num">{{ r.total_tax|inr }}</td><td class="num">{{ r.total_net|inr }}</td></tr>
+{% else %}<tr><td colspan="6" class="muted">Payroll not processed for this month.</td></tr>{% endfor %}</table>
+{% endblock %}

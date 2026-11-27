@@ -1,0 +1,5 @@
+{% extends "base.html" %}{% block title %}Audit{% endblock %}{% block body %}
+<h1>Audit trail <span class="muted" style="font-size:13px">(append-only, written by trigger)</span></h1>
+<table><tr><th>#</th><th>Table</th><th>Action</th><th>Record</th><th>DB role</th><th>App user</th><th>When</th></tr>
+{% for r in rows %}<tr><td>{{ r.log_id }}</td><td>{{ r.table_name }}</td><td>{{ r.action }}</td><td>{{ r.record_id }}</td><td>{{ r.db_user }}</td><td>{{ r.app_user or '—' }}</td><td>{{ r.changed_at.strftime('%Y-%m-%d %H:%M:%S') }}</td></tr>{% endfor %}</table>
+{% endblock %}

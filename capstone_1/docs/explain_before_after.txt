@@ -1,0 +1,137 @@
+PHASE 3 - INDEX IMPACT BENCHMARK
+Database: payroll_perf   attendance rows: 520000   employees: 2000
+PostgreSQL: 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)
+
+############## BEFORE (only PK / UNIQUE indexes from Phase 1) ##############
+
+--- R3 Late-marks report (October 2026) ---
+                                                                          QUERY PLAN                                                                          
+--------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit (actual time=42.959..43.072 rows=10 loops=1)
+   Buffers: shared hit=4485
+   ->  Sort (actual time=42.956..43.068 rows=10 loops=1)
+         Sort Key: (count(*)) DESC
+         Sort Method: top-N heapsort  Memory: 26kB
+         Buffers: shared hit=4485
+         ->  Finalize HashAggregate (actual time=41.651..42.803 rows=2000 loops=1)
+               Group Key: e.emp_code
+               Batches: 1  Memory Usage: 1137kB
+               Buffers: shared hit=4482
+               ->  Gather (actual time=31.842..37.139 rows=5255 loops=1)
+                     Workers Planned: 2
+                     Workers Launched: 2
+                     Buffers: shared hit=4482
+                     ->  Partial HashAggregate (actual time=26.636..27.382 rows=1752 loops=3)
+                           Group Key: e.emp_code
+                           Batches: 1  Memory Usage: 881kB
+                           Buffers: shared hit=4482
+                           Worker 0:  Batches: 1  Memory Usage: 625kB
+                           Worker 1:  Batches: 1  Memory Usage: 881kB
+                           ->  Hash Join (actual time=17.310..22.432 rows=7108 loops=3)
+                                 Hash Cond: (a.emp_id = e.emp_id)
+                                 Join Filter: (a.check_in > (e.shift_start + '00:10:00'::interval))
+                                 Rows Removed by Join Filter: 7559
+                                 Buffers: shared hit=4482
+                                 ->  Parallel Seq Scan on attendance a (actual time=16.743..18.395 rows=14667 loops=3)
+                                       Filter: ((att_date >= '2026-10-01'::date) AND (att_date <= '2026-10-31'::date) AND ((status)::text <> 'ABSENT'::text))
+                                       Rows Removed by Filter: 158667
+                                       Buffers: shared hit=4373
+                                 ->  Hash (actual time=0.513..0.514 rows=2000 loops=3)
+                                       Buckets: 2048  Batches: 1  Memory Usage: 118kB
+                                       Buffers: shared hit=81
+                                       ->  Seq Scan on employee e (actual time=0.018..0.237 rows=2000 loops=3)
+                                             Buffers: shared hit=81
+ Planning:
+   Buffers: shared hit=397
+ Planning Time: 1.101 ms
+ Execution Time: 43.392 ms
+(38 rows)
+
+
+--- R1 Monthly attendance summary core aggregate (October 2026) ---
+                                             QUERY PLAN                                              
+-----------------------------------------------------------------------------------------------------
+ Finalize HashAggregate (actual time=23.136..23.347 rows=2000 loops=1)
+   Group Key: emp_id
+   Batches: 1  Memory Usage: 369kB
+   Buffers: shared hit=4373
+   ->  Gather (actual time=19.206..22.267 rows=6000 loops=1)
+         Workers Planned: 2
+         Workers Launched: 2
+         Buffers: shared hit=4373
+         ->  Partial HashAggregate (actual time=14.377..14.573 rows=2000 loops=3)
+               Group Key: emp_id
+               Batches: 1  Memory Usage: 369kB
+               Buffers: shared hit=4373
+               Worker 0:  Batches: 1  Memory Usage: 369kB
+               Worker 1:  Batches: 1  Memory Usage: 369kB
+               ->  Parallel Seq Scan on attendance a (actual time=10.702..11.810 rows=14667 loops=3)
+                     Filter: ((att_date >= '2026-10-01'::date) AND (att_date <= '2026-10-31'::date))
+                     Rows Removed by Filter: 158667
+                     Buffers: shared hit=4373
+ Planning:
+   Buffers: shared hit=127
+ Planning Time: 0.297 ms
+ Execution Time: 23.536 ms
+(22 rows)
+
+
+############## AFTER db/06_indexes.sql ##############
+
+--- R3 Late-marks report (October 2026) ---
+                                                              QUERY PLAN                                                               
+---------------------------------------------------------------------------------------------------------------------------------------
+ Limit (actual time=19.123..19.128 rows=10 loops=1)
+   Buffers: shared hit=33 read=220
+   ->  Sort (actual time=19.122..19.125 rows=10 loops=1)
+         Sort Key: (count(*)) DESC
+         Sort Method: top-N heapsort  Memory: 26kB
+         Buffers: shared hit=33 read=220
+         ->  HashAggregate (actual time=18.403..18.955 rows=2000 loops=1)
+               Group Key: e.emp_code
+               Batches: 1  Memory Usage: 881kB
+               Buffers: shared hit=30 read=220
+               ->  Hash Join (actual time=0.516..11.446 rows=21324 loops=1)
+                     Hash Cond: (a.emp_id = e.emp_id)
+                     Join Filter: (a.check_in > (e.shift_start + '00:10:00'::interval))
+                     Rows Removed by Join Filter: 22676
+                     Buffers: shared hit=30 read=220
+                     ->  Index Only Scan using idx_attendance_date_cover on attendance a (actual time=0.023..5.262 rows=44000 loops=1)
+                           Index Cond: ((att_date >= '2026-10-01'::date) AND (att_date <= '2026-10-31'::date))
+                           Filter: ((status)::text <> 'ABSENT'::text)
+                           Heap Fetches: 0
+                           Buffers: shared hit=3 read=220
+                     ->  Hash (actual time=0.474..0.475 rows=2000 loops=1)
+                           Buckets: 2048  Batches: 1  Memory Usage: 118kB
+                           Buffers: shared hit=27
+                           ->  Seq Scan on employee e (actual time=0.005..0.246 rows=2000 loops=1)
+                                 Buffers: shared hit=27
+ Planning:
+   Buffers: shared hit=439 read=3
+ Planning Time: 0.836 ms
+ Execution Time: 19.233 ms
+(29 rows)
+
+
+--- R1 Monthly attendance summary core aggregate (October 2026) ---
+                                                     QUERY PLAN                                                      
+---------------------------------------------------------------------------------------------------------------------
+ HashAggregate (actual time=12.361..12.584 rows=2000 loops=1)
+   Group Key: emp_id
+   Batches: 1  Memory Usage: 369kB
+   Buffers: shared hit=223
+   ->  Index Only Scan using idx_attendance_date_cover on attendance a (actual time=0.022..5.503 rows=44000 loops=1)
+         Index Cond: ((att_date >= '2026-10-01'::date) AND (att_date <= '2026-10-31'::date))
+         Heap Fetches: 0
+         Buffers: shared hit=223
+ Planning:
+   Buffers: shared hit=157
+ Planning Time: 0.484 ms
+ Execution Time: 12.772 ms
+(12 rows)
+
+
+############## SUMMARY (best of 5 runs, ms) ##############
+Query                                     Before     After  Speed-up
+R3 Late-marks report                       28.38     16.11      1.8x
+R1 Attendance summary aggregate            21.50      8.06      2.7x

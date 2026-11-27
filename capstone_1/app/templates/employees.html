@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% block title %}Employees{% endblock %}{% block body %}
+<h1>Employees</h1>
+<details class="card"><summary><b>Add employee</b> (employee + salary + login created in one transaction)</summary>
+<form class="inline" method="post" action="{{ url_for('employee_new') }}" style="margin-top:12px">
+<label>Code<input name="emp_code" required placeholder="EMP013"></label><label>First name<input name="first_name" required></label>
+<label>Last name<input name="last_name" required></label><label>Email<input name="email" type="email" required></label>
+<label>Phone<input name="phone"></label>
+<label>Department<select name="dept_id">{% for d in depts %}<option value="{{ d.dept_id }}">{{ d.dept_name }}</option>{% endfor %}</select></label>
+<label>Designation<select name="desig_id">{% for d in desigs %}<option value="{{ d.desig_id }}">{{ d.title }}</option>{% endfor %}</select></label>
+<label>Joining date<input type="date" name="date_of_joining" required></label><label>Shift start<input type="time" name="shift_start" value="09:30"></label>
+<label>Basic<input type="number" step="0.01" name="basic" required></label><label>HRA<input type="number" step="0.01" name="hra" value="0"></label>
+<label>Allowances<input type="number" step="0.01" name="allowances" value="0"></label><label>Initial password<input name="password" value="Emp@123"></label>
+<button>Create</button></form></details>
+<table><tr><th>Code</th><th>Name</th><th>Department</th><th>Designation</th><th>Joined</th><th>Shift</th><th class="num">Basic</th><th class="num">Monthly CTC</th><th></th></tr>
+{% for e in rows %}<tr><td>{{ e.emp_code }}</td><td>{{ e.first_name }} {{ e.last_name }}</td><td>{{ e.dept_name }}</td><td>{{ e.title }}</td>
+<td>{{ e.date_of_joining }}</td><td>{{ e.shift_start.strftime('%H:%M') }}</td><td class="num">{{ e.basic|inr }}</td>
+<td class="num">{{ (e.basic + e.hra + e.allowances)|inr if e.basic else '—' }}</td><td><a href="{{ url_for('salary', emp_id=e.emp_id) }}">Salary</a></td></tr>{% endfor %}</table>
+{% endblock %}

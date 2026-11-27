@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% block title %}Payroll{% endblock %}{% block body %}
+<h1>Payroll · {{ month.strftime('%B %Y') }}</h1>
+<div class="card"><form class="inline" method="get"><label>Month<input type="month" name="month" value="{{ month.strftime('%Y-%m') }}"></label><button class="ghost">Show</button></form>
+<form class="inline" method="post" style="margin-top:10px"><input type="hidden" name="month" value="{{ month.strftime('%Y-%m') }}">
+<button>Run / re-run payroll for {{ month.strftime('%b %Y') }}</button><span class="muted">All employees in one transaction — any failure rolls back the whole run.</span></form></div>
+<table><tr><th>Code</th><th>Name</th><th class="num">Work days</th><th class="num">Present</th><th class="num">Paid leave</th><th class="num">LOP</th>
+<th class="num">Gross</th><th class="num">PF</th><th class="num">TDS</th><th class="num">Net pay</th><th></th></tr>
+{% for p in rows %}<tr><td>{{ p.emp_code }}</td><td>{{ p.name }}</td><td class="num">{{ p.working_days }}</td><td class="num">{{ p.present_days }}</td>
+<td class="num">{{ p.paid_leave_days }}</td><td class="num">{{ p.lop_days }}</td><td class="num">{{ p.gross_earnings|inr }}</td><td class="num">{{ p.pf_deduction|inr }}</td>
+<td class="num">{{ p.tax_deduction|inr }}</td><td class="num"><b>{{ p.net_pay|inr }}</b></td><td><a href="{{ url_for('payslip', emp_id=p.emp_id, month=month.strftime('%Y-%m')) }}">Slip</a></td></tr>
+{% else %}<tr><td colspan="11" class="muted">Not processed yet.</td></tr>{% endfor %}</table>
+{% endblock %}

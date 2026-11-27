@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}PayTrack{% endblock %} · Payroll & Attendance</title>
+<style>
+:root{--ink:#1d2433;--muted:#667085;--line:#e4e7ec;--bg:#f6f7f9;--brand:#1f5fbf;--ok:#16794a;--bad:#b42318;--warn:#b54708}
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+header{background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:24px;padding:0 24px;height:56px}
+header .logo{font-weight:700;color:var(--brand)}header nav a{color:var(--ink);text-decoration:none;margin-right:16px}
+header nav a:hover{color:var(--brand)}header .who{margin-left:auto;color:var(--muted)}header .who b{color:var(--ink)}
+.badge{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;background:#eef4ff;color:var(--brand)}
+main{max-width:1180px;margin:24px auto;padding:0 24px}h1{font-size:22px;margin:0 0 16px}h2{font-size:16px;margin:24px 0 8px}
+.card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.stat .n{font-size:24px;font-weight:700}.stat .l{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+table{width:100%;border-collapse:collapse;background:#fff}th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em;background:#fafbfc}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.flash{padding:10px 14px;border-radius:8px;margin-bottom:12px}.flash.ok{background:#ecfdf3;color:var(--ok)}.flash.error{background:#fef3f2;color:var(--bad)}
+form.inline{display:flex;flex-wrap:wrap;gap:8px;align-items:end}label{display:flex;flex-direction:column;font-size:12px;color:var(--muted)}
+input,select{font:inherit;padding:6px 8px;border:1px solid #d0d5dd;border-radius:6px;min-width:120px}
+button,.btn{font:inherit;background:var(--brand);color:#fff;border:0;border-radius:6px;padding:7px 14px;cursor:pointer;text-decoration:none;display:inline-block}
+button.ghost{background:#fff;color:var(--ink);border:1px solid #d0d5dd}button.danger{background:var(--bad)}
+.tag{font-size:12px;padding:1px 8px;border-radius:10px}.PRESENT,.APPROVED{background:#ecfdf3;color:var(--ok)}.ABSENT,.REJECTED{background:#fef3f2;color:var(--bad)}
+.HALF_DAY,.PENDING{background:#fffaeb;color:var(--warn)}.late{color:var(--bad);font-weight:600}.muted{color:var(--muted)}
+</style></head><body>
+{% if user %}<header><span class="logo">PayTrack</span><nav>
+{% if user.role in HR_ROLES %}
+<a href="{{ url_for('hr_dashboard') }}">Dashboard</a><a href="{{ url_for('employees') }}">Employees</a>
+<a href="{{ url_for('attendance') }}">Attendance</a><a href="{{ url_for('leaves') }}">Leave</a>
+<a href="{{ url_for('payroll') }}">Payroll</a><a href="{{ url_for('report_attendance') }}">Attendance report</a>
+<a href="{{ url_for('report_late') }}">Late marks</a><a href="{{ url_for('audit') }}">Audit</a>
+{% else %}
+<a href="{{ url_for('my_dashboard') }}">My attendance & pay</a><a href="{{ url_for('my_leaves') }}">My leave</a>
+{% endif %}</nav>
+<span class="who"><b>{{ user.display_name }}</b> <span class="badge">{{ user.role }}</span> · <a href="{{ url_for('logout') }}">Log out</a></span></header>{% endif %}
+<main>
+{% with msgs = get_flashed_messages(with_categories=true) %}{% for c, m in msgs %}<div class="flash {{ c }}">{{ m }}</div>{% endfor %}{% endwith %}
+{% block body %}{% endblock %}
+</main></body></html>

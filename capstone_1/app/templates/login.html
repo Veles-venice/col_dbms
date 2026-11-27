@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% block title %}Sign in{% endblock %}{% block body %}
+<div class="card" style="max-width:380px;margin:80px auto">
+<h1>PayTrack sign in</h1><p class="muted">Payroll & Attendance Management</p>
+<form method="post" style="display:grid;gap:10px">
+<label>Username<input name="username" autofocus required></label>
+<label>Password<input name="password" type="password" required></label>
+<button>Sign in</button></form>
+<p class="muted" style="font-size:12px;margin-top:16px">Demo: admin / Admin@123 · hr.priya / Hr@12345 · emp004 / Emp@123</p>
+</div>{% endblock %}

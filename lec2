@@ -1,0 +1,11 @@
+transitive funticional dependency:
+In transitive functional dependecy in this dependtries are indirectly dependent on detrminant.. if a is dependent on b and b is dependent on c then c is dependent on a indirectly... 
+
+fully functional dependency : 
+In fully functional dependency an attribute or a set of attributes uniquely determines another attribute or set of attributes. for example : x,y,z : y will be fully dependent on y and z will also be fully dependent on x.. 
+
+Partial funtional dependency: 
+When unknown key attribute depends on part of composite key rather than whole key. If a relation are as x,y,z.. in which x,y is composite key.. then z wil be dependent on part of key.. either x or y.. 
+
+
+

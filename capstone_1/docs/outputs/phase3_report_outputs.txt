@@ -1,0 +1,93 @@
+===== R1  Monthly attendance summary - October 2026 =====
+ emp_code | employee_name |   department    | wd | present | half_day | absent | paid_leave | unpaid_leave | late_marks | att_% 
+----------+---------------+-----------------+----+---------+----------+--------+------------+--------------+------------+-------
+ EMP001   | Arjun Mehta   | Engineering     | 20 |      16 |        2 |      2 |          0 |            0 |          4 |  85.0
+ EMP002   | Priya Sharma  | Human Resources | 20 |      19 |        0 |      1 |          0 |            0 |          2 |  95.0
+ EMP003   | Rohan Iyer    | Engineering     | 20 |      19 |        1 |      0 |          0 |            0 |          2 |  97.5
+ EMP004   | Sneha Patil   | Engineering     | 20 |      17 |        2 |      1 |          0 |            0 |          4 |  90.0
+ EMP005   | Karan Verma   | Engineering     | 20 |      20 |        0 |      0 |          0 |            0 |          5 | 100.0
+ EMP006   | Ananya Rao    | Finance         | 20 |      18 |        2 |      0 |          0 |            0 |          3 |  95.0
+ EMP007   | Vikram Singh  | Finance         | 20 |      18 |        2 |      0 |          0 |            0 |          2 |  95.0
+ EMP008   | Neha Kulkarni | Human Resources | 20 |      14 |        2 |      2 |          2 |            0 |          2 |  75.0
+ EMP009   | Aditya Nair   | Sales           | 20 |      15 |        0 |      0 |          5 |            0 |          1 |  75.0
+ EMP010   | Pooja Gupta   | Sales           | 20 |      14 |        1 |      0 |          0 |            5 |          2 |  72.5
+ EMP011   | Rahul Das     | Sales           | 20 |      18 |        1 |      1 |          0 |            0 |          5 |  92.5
+ EMP012   | Ishita Bose   | Engineering     | 20 |      15 |        3 |      2 |          0 |            0 |          1 |  82.5
+
+===== R2  Salary slip - EMP003 Rohan Iyer, October 2026 =====
+Expanded display is on.
+-[ RECORD 1 ]-----+---------------------------
+payroll_id        | 26
+emp_id            | 3
+emp_code          | EMP003
+employee_name     | Rohan Iyer
+department        | Engineering
+designation       | Senior Software Engineer
+pay_period        | Oct 2026
+pay_month         | 2026-10-01
+basic_full        | 90000.00
+hra_full          | 36000.00
+allowances_full   | 24000.00
+working_days      | 20.0
+present_days      | 19.5
+paid_leave_days   | 0.0
+lop_days          | 0.5
+basic_earned      | 87750.00
+hra_earned        | 35100.00
+allowances_earned | 23400.00
+gross_earnings    | 146250.00
+pf_deduction      | 10530.00
+tax_deduction     | 12566.67
+total_deductions  | 23096.67
+net_pay           | 123153.33
+generated_at      | 2026-11-27 23:31:03.814879
+
+Expanded display is off.
+===== R2b Payroll register - October 2026 =====
+ emp_code | employee_name |  wd  | present | pl  | lop | gross_earnings | pf_deduction | tax_deduction |  net_pay  
+----------+---------------+------+---------+-----+-----+----------------+--------------+---------------+-----------
+ EMP001   | Arjun Mehta   | 20.0 |    17.0 | 0.0 | 3.0 |      212500.00 |     15300.00 |      39650.00 | 157550.00
+ EMP002   | Priya Sharma  | 20.0 |    19.0 | 0.0 | 1.0 |      171000.00 |     12540.00 |      19175.00 | 139285.00
+ EMP003   | Rohan Iyer    | 20.0 |    19.5 | 0.0 | 0.5 |      146250.00 |     10530.00 |      12566.67 | 123153.33
+ EMP004   | Sneha Patil   | 20.0 |    18.0 | 0.0 | 2.0 |       67500.00 |      4860.00 |          0.00 |  62640.00
+ EMP005   | Karan Verma   | 20.0 |    20.0 | 0.0 | 0.0 |       76000.00 |      5520.00 |          0.00 |  70480.00
+ EMP006   | Ananya Rao    | 20.0 |    19.0 | 0.0 | 1.0 |      190000.00 |     13680.00 |      24375.00 | 151945.00
+ EMP007   | Vikram Singh  | 20.0 |    19.0 | 0.0 | 1.0 |       76000.00 |      5700.00 |          0.00 |  70300.00
+ EMP008   | Neha Kulkarni | 20.0 |    15.0 | 2.0 | 3.0 |       48450.00 |      3570.00 |          0.00 |  44880.00
+ EMP009   | Aditya Nair   | 20.0 |    15.0 | 5.0 | 0.0 |      170000.00 |     12000.00 |      16726.67 | 141273.33
+ EMP010   | Pooja Gupta   | 20.0 |    14.5 | 0.0 | 5.5 |       30450.00 |      2175.00 |          0.00 |  28275.00
+ EMP011   | Rahul Das     | 20.0 |    18.5 | 0.0 | 1.5 |       34040.00 |      2442.00 |          0.00 |  31598.00
+ EMP012   | Ishita Bose   | 20.0 |    16.5 | 0.0 | 3.5 |       56760.00 |      4158.00 |          0.00 |  52602.00
+
+===== R3  Late-marks report - October 2026 =====
+ emp_code | employee_name |   department    | shift_start | late_days | avg_minutes_late | max_minutes_late |               late_dates               
+----------+---------------+-----------------+-------------+-----------+------------------+------------------+----------------------------------------
+ EMP005   | Karan Verma   | Engineering     | 10:00:00    |         5 |             36.8 |               55 | 01-Oct, 06-Oct, 13-Oct, 26-Oct, 27-Oct
+ EMP011   | Rahul Das     | Sales           | 09:00:00    |         5 |             14.8 |               21 | 05-Oct, 19-Oct, 26-Oct, 27-Oct, 29-Oct
+ EMP001   | Arjun Mehta   | Engineering     | 09:30:00    |         4 |             29.0 |               39 | 01-Oct, 08-Oct, 16-Oct, 19-Oct
+ EMP004   | Sneha Patil   | Engineering     | 10:00:00    |         4 |             33.0 |               56 | 01-Oct, 09-Oct, 21-Oct, 28-Oct
+ EMP006   | Ananya Rao    | Finance         | 09:00:00    |         3 |             43.0 |               58 | 01-Oct, 06-Oct, 21-Oct
+ EMP002   | Priya Sharma  | Human Resources | 09:30:00    |         2 |             30.0 |               37 | 06-Oct, 22-Oct
+ EMP003   | Rohan Iyer    | Engineering     | 09:30:00    |         2 |             50.0 |               56 | 01-Oct, 19-Oct
+ EMP007   | Vikram Singh  | Finance         | 09:00:00    |         2 |             43.0 |               46 | 08-Oct, 16-Oct
+ EMP008   | Neha Kulkarni | Human Resources | 09:30:00    |         2 |             14.5 |               18 | 16-Oct, 21-Oct
+ EMP010   | Pooja Gupta   | Sales           | 09:00:00    |         2 |             17.0 |               19 | 07-Oct, 09-Oct
+ EMP009   | Aditya Nair   | Sales           | 09:00:00    |         1 |             40.0 |               40 | 07-Oct
+ EMP012   | Ishita Bose   | Engineering     | 10:00:00    |         1 |             44.0 |               44 | 09-Oct
+
+===== Department payroll cost, Aug-Oct 2026 =====
+ pay_month  |    dept_name    | headcount | total_gross | total_pf | total_tax | total_net 
+------------+-----------------+-----------+-------------+----------+-----------+-----------
+ 2026-08-01 | Engineering     |         4 |   479675.00 | 34575.00 |  52216.67 | 392883.33
+ 2026-08-01 | Finance         |         2 |   269000.00 | 19590.00 |  24375.00 | 225035.00
+ 2026-08-01 | Human Resources |         2 |   209025.00 | 15345.00 |  19175.00 | 174505.00
+ 2026-08-01 | Sales           |         3 |   235310.00 | 16683.00 |  16726.67 | 201900.33
+ 2026-09-01 | Engineering     |         5 |   552742.86 | 39908.57 |  52216.67 | 460617.62
+ 2026-09-01 | Finance         |         2 |   261904.77 | 19085.72 |  24375.00 | 218444.05
+ 2026-09-01 | Human Resources |         2 |   214428.57 | 15742.86 |  19175.00 | 179510.71
+ 2026-09-01 | Sales           |         3 |   230952.38 | 16371.43 |  16726.67 | 197854.28
+ 2026-10-01 | Engineering     |         5 |   559010.00 | 40368.00 |  52216.67 | 466425.33
+ 2026-10-01 | Finance         |         2 |   266000.00 | 19380.00 |  24375.00 | 222245.00
+ 2026-10-01 | Human Resources |         2 |   219450.00 | 16110.00 |  19175.00 | 184165.00
+ 2026-10-01 | Sales           |         3 |   234490.00 | 16617.00 |  16726.67 | 201146.33
+

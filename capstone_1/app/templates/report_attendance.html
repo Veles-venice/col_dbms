@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% block title %}Attendance report{% endblock %}{% block body %}
+<h1>Monthly attendance summary · {{ month.strftime('%B %Y') }}</h1>
+<form class="inline card" method="get"><label>Month<input type="month" name="month" value="{{ month.strftime('%Y-%m') }}"></label><button class="ghost">Show</button></form>
+<table><tr><th>Code</th><th>Name</th><th>Department</th><th class="num">Work days</th><th class="num">Present</th><th class="num">Half</th><th class="num">Absent</th>
+<th class="num">Paid leave</th><th class="num">Unpaid leave</th><th class="num">Late</th><th class="num">Attendance %</th></tr>
+{% for r in rows %}<tr><td>{{ r.emp_code }}</td><td>{{ r.employee_name }}</td><td>{{ r.department }}</td><td class="num">{{ r.working_days }}</td><td class="num">{{ r.present }}</td>
+<td class="num">{{ r.half_day }}</td><td class="num">{{ r.absent }}</td><td class="num">{{ r.paid_leave }}</td><td class="num">{{ r.unpaid_leave }}</td>
+<td class="num {{ 'late' if r.late_marks >= 3 }}">{{ r.late_marks }}</td><td class="num">{{ r.attendance_pct }}</td></tr>{% endfor %}</table>
+{% endblock %}

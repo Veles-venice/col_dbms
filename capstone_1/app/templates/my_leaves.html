@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% block title %}My leave{% endblock %}{% block body %}
+<h1>My leave</h1>
+<div class="card"><b>Apply for leave</b><form class="inline" method="post" style="margin-top:10px">
+<label>Type<select name="leave_type_id">{% for t in types %}<option value="{{ t.leave_type_id }}">{{ t.code }} · {{ t.name }}{{ ' (' ~ t.annual_quota ~ '/yr)' if t.annual_quota }}</option>{% endfor %}</select></label>
+<label>From<input type="date" name="start_date" required></label><label>To<input type="date" name="end_date" required></label>
+<label>Reason<input name="reason" style="min-width:240px"></label><button>Submit</button></form></div>
+<table><tr><th>#</th><th>Type</th><th>From</th><th>To</th><th class="num">Working days</th><th>Reason</th><th>Status</th></tr>
+{% for l in rows %}<tr><td>{{ l.leave_id }}</td><td>{{ l.code }}</td><td>{{ l.start_date }}</td><td>{{ l.end_date }}</td><td class="num">{{ l.days }}</td><td>{{ l.reason or '' }}</td><td><span class="tag {{ l.status }}">{{ l.status }}</span></td></tr>
+{% else %}<tr><td colspan="7" class="muted">No leave requests.</td></tr>{% endfor %}</table>
+{% endblock %}

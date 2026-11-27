@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% block title %}My dashboard{% endblock %}{% block body %}
+<h1>Hello, {{ me.first_name }}</h1>
+<p class="muted">{{ me.emp_code }} · {{ me.title }} · {{ me.dept_name }} · Shift {{ me.shift_start.strftime('%H:%M') }} · Read-only access to your own records</p>
+<form class="inline card" method="get"><label>Month<input type="month" name="month" value="{{ month.strftime('%Y-%m') }}"></label><button class="ghost">Show</button></form>
+{% if summary %}<div class="grid">
+<div class="card stat"><div class="l">Working days</div><div class="n">{{ summary.working_days }}</div></div>
+<div class="card stat"><div class="l">Present / half</div><div class="n">{{ summary.present }} / {{ summary.half_day }}</div></div>
+<div class="card stat"><div class="l">Leave (paid / unpaid)</div><div class="n">{{ summary.paid_leave|int }} / {{ summary.unpaid_leave|int }}</div></div>
+<div class="card stat"><div class="l">Late marks</div><div class="n">{{ summary.late_marks }}</div></div>
+<div class="card stat"><div class="l">Attendance</div><div class="n">{{ summary.attendance_pct }}%</div></div></div>{% endif %}
+<h2>My payslips</h2>
+<table><tr><th>Period</th><th class="num">Gross</th><th class="num">Net pay</th><th></th></tr>
+{% for s in slips %}<tr><td>{{ s.pay_period }}</td><td class="num">{{ s.gross_earnings|inr }}</td><td class="num"><b>{{ s.net_pay|inr }}</b></td>
+<td><a href="{{ url_for('payslip', emp_id=user.emp_id, month=s.pay_month.strftime('%Y-%m')) }}">View slip</a></td></tr>{% else %}<tr><td colspan="4" class="muted">No payslips yet.</td></tr>{% endfor %}</table>
+<h2>My attendance · {{ month.strftime('%B %Y') }}</h2>
+<table><tr><th>Date</th><th>Status</th><th>In</th><th>Out</th><th></th></tr>
+{% for d in days %}<tr><td>{{ d.att_date.strftime('%a %d %b') }}</td><td><span class="tag {{ d.status }}">{{ d.status }}</span></td>
+<td class="{{ 'late' if d.late }}">{{ d.check_in.strftime('%H:%M') if d.check_in else '' }}</td><td>{{ d.check_out.strftime('%H:%M') if d.check_out else '' }}</td><td>{{ 'LATE' if d.late }}</td></tr>{% endfor %}</table>
+{% endblock %}

@@ -1,0 +1,10 @@
+How to find out the candidate key: 
+candidate key is the minimal set of attributes of a relation which can be used to identify and manipulate neatly. 
+setps : 
+1. Idnetify all the essential attributes : 
+these must be part of every candidate key(essential attributes are on left hand side)
+2. Identify the non essential attributes: 
+non essential attributes are on right hand side and they'll never be part of candidate key. to find out the candidate key , we check the conbination essential and non essential attributes. 
+releation : R(a,b,c,d,e) 
+functional dependency : AB => C , C => D , B => E
+candidate keys in this are A,B 

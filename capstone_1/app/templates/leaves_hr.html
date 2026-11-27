@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% block title %}Leave{% endblock %}{% block body %}
+<h1>Leave requests</h1>
+<table><tr><th>#</th><th>Employee</th><th>Type</th><th>From</th><th>To</th><th class="num">Working days</th><th>Reason</th><th>Status</th><th></th></tr>
+{% for l in rows %}<tr><td>{{ l.leave_id }}</td><td>{{ l.emp_code }} · {{ l.name }}</td><td>{{ l.code }}</td><td>{{ l.start_date }}</td><td>{{ l.end_date }}</td>
+<td class="num">{{ l.days }}</td><td>{{ l.reason or '' }}</td><td><span class="tag {{ l.status }}">{{ l.status }}</span></td>
+<td>{% if l.status == 'PENDING' %}<form method="post" action="{{ url_for('leave_decide', leave_id=l.leave_id, action='approve') }}" style="display:inline"><button>Approve</button></form>
+<form method="post" action="{{ url_for('leave_decide', leave_id=l.leave_id, action='reject') }}" style="display:inline"><button class="danger">Reject</button></form>{% endif %}</td></tr>{% endfor %}</table>
+{% endblock %}

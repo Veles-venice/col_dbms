@@ -1,0 +1,94 @@
+================ BEFORE ================
+ salary_id | emp_id |  basic   |   hra    | allowances | effective_from | effective_to 
+-----------+--------+----------+----------+------------+----------------+--------------
+         4 |      4 | 45000.00 | 18000.00 |   12000.00 | 2026-04-01     | 
+
+
+== Scenario 1: valid salary revision -> COMMIT ==
+BEGIN
+CALL
+COMMIT
+ salary_id | emp_id |  basic   | effective_from | effective_to 
+-----------+--------+----------+----------------+--------------
+         4 |      4 | 45000.00 | 2026-04-01     | 2026-10-31
+        14 |      4 | 50000.00 | 2026-11-01     | 
+
+
+== Scenario 2: revision with NEGATIVE basic -> error -> ROLLBACK ==
+   (old structure must NOT be closed, because both steps are one unit)
+BEGIN
+psql:db/08_transactions_demo.sql:25: ERROR:  new row for relation "salary_structure" violates check constraint "salary_structure_basic_check"
+DETAIL:  Failing row contains (15, 4, -100.00, 0.00, 0.00, 12.00, 2026-12-01, null).
+CONTEXT:  SQL statement "INSERT INTO salary_structure (emp_id, basic, hra, allowances, pf_percent, effective_from)
+    VALUES (p_emp, p_basic, p_hra, p_allow, COALESCE(v_cur.pf_percent, 12), p_effective)"
+PL/pgSQL function sp_revise_salary(integer,numeric,numeric,numeric,date) line 18 at SQL statement
+ROLLBACK
+ salary_id | emp_id |  basic   | effective_from | effective_to 
+-----------+--------+----------+----------------+--------------
+         4 |      4 | 45000.00 | 2026-04-01     | 2026-10-31
+        14 |      4 | 50000.00 | 2026-11-01     | 
+
+
+== Scenario 3: monthly payroll run fails half-way -> whole run ROLLBACK ==
+   EMP011 has no salary structure for Nov 2026 -> run aborts, 0 rows kept
+BEGIN
+UPDATE 1
+psql:db/08_transactions_demo.sql:35: ERROR:  No salary structure for employee 11 in Nov 2026
+CONTEXT:  PL/pgSQL function fn_calculate_salary(integer,date) line 27 at RAISE
+SQL statement "INSERT INTO payroll (emp_id, salary_id, pay_month, working_days, present_days,
+                         paid_leave_days, lop_days, gross_earnings, pf_deduction,
+                         tax_deduction, net_pay)
+    SELECT c.emp_id, c.salary_id, c.pay_month, c.working_days, c.present_days,
+           c.paid_leave_days, c.lop_days, c.gross_earnings, c.pf_deduction,
+           c.tax_deduction, c.net_pay
+    FROM fn_calculate_salary(p_emp, p_month) c
+    ON CONFLICT (emp_id, pay_month) DO UPDATE SET
+        salary_id       = EXCLUDED.salary_id,
+        working_days    = EXCLUDED.working_days,
+        present_days    = EXCLUDED.present_days,
+        paid_leave_days = EXCLUDED.paid_leave_days,
+        lop_days        = EXCLUDED.lop_days,
+        gross_earnings  = EXCLUDED.gross_earnings,
+        pf_deduction    = EXCLUDED.pf_deduction,
+        tax_deduction   = EXCLUDED.tax_deduction,
+        net_pay         = EXCLUDED.net_pay,
+        generated_at    = now()"
+PL/pgSQL function sp_generate_payroll(integer,date) line 3 at SQL statement
+SQL statement "CALL sp_generate_payroll(e.emp_id, p_month)"
+PL/pgSQL function sp_run_monthly_payroll(date,integer) line 11 at CALL
+ROLLBACK
+ nov_payroll_rows 
+------------------
+                0
+
+ emp_id | effective_to 
+--------+--------------
+     11 | 
+
+
+== Scenario 4: SAVEPOINT - keep good work, undo only the failed step ==
+BEGIN
+CALL
+SAVEPOINT
+psql:db/08_transactions_demo.sql:47: ERROR:  new row for relation "payroll" violates check constraint "payroll_net_pay_check"
+DETAIL:  Failing row contains (47, 4, 4, 2026-11-01, 20.0, 20.0, 0.0, 0.0, 1000.00, 0.00, 0.00, -500.00, 2026-11-27 23:31:04.163234).
+ROLLBACK
+ emp_id | pay_month  | net_pay 
+--------+------------+---------
+      3 | 2026-11-01 |    0.00
+
+ROLLBACK
+ nov_payroll_rows_after 
+------------------------
+                      0
+
+
+== Cleanup: undo scenario 1 so the demo is repeatable ==
+BEGIN
+DELETE 1
+UPDATE 1
+COMMIT
+ salary_id | emp_id |  basic   | effective_from | effective_to 
+-----------+--------+----------+----------------+--------------
+         4 |      4 | 45000.00 | 2026-04-01     | 
+

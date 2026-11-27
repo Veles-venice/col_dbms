@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% block title %}Payslip {{ s.pay_period }}{% endblock %}{% block body %}
+<div class="card" style="max-width:760px;margin:auto">
+<div style="display:flex;justify-content:space-between"><div><h1 style="margin:0">Salary slip · {{ s.pay_period }}</h1><span class="muted">Acme Technologies Pvt Ltd (sample company)</span></div>
+<button class="ghost" onclick="window.print()">Print</button></div>
+<table style="margin:16px 0"><tr><td><b>Employee</b></td><td>{{ s.employee_name }} ({{ s.emp_code }})</td><td><b>Department</b></td><td>{{ s.department }}</td></tr>
+<tr><td><b>Designation</b></td><td>{{ s.designation }}</td><td><b>Working days</b></td><td>{{ s.working_days }}</td></tr>
+<tr><td><b>Days present</b></td><td>{{ s.present_days }}</td><td><b>Paid leave / LOP</b></td><td>{{ s.paid_leave_days }} / {{ s.lop_days }}</td></tr></table>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+<table><tr><th>Earnings</th><th class="num">Amount</th></tr><tr><td>Basic</td><td class="num">{{ s.basic_earned|inr }}</td></tr>
+<tr><td>HRA</td><td class="num">{{ s.hra_earned|inr }}</td></tr><tr><td>Allowances</td><td class="num">{{ s.allowances_earned|inr }}</td></tr>
+<tr><td><b>Gross earnings</b></td><td class="num"><b>{{ s.gross_earnings|inr }}</b></td></tr></table>
+<table><tr><th>Deductions</th><th class="num">Amount</th></tr><tr><td>Provident fund</td><td class="num">{{ s.pf_deduction|inr }}</td></tr>
+<tr><td>Income tax (TDS)</td><td class="num">{{ s.tax_deduction|inr }}</td></tr><tr><td>&nbsp;</td><td></td></tr>
+<tr><td><b>Total deductions</b></td><td class="num"><b>{{ s.total_deductions|inr }}</b></td></tr></table></div>
+<p style="font-size:18px;margin-top:16px">Net pay: <b>{{ s.net_pay|inr }}</b></p>
+<p class="muted" style="font-size:12px">Generated {{ s.generated_at.strftime('%d %b %Y %H:%M') }} · computer-generated, no signature required</p></div>
+{% endblock %}

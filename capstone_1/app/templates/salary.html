@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block title %}Salary{% endblock %}{% block body %}
+<h1>Salary structure · {{ emp.emp_code }} {{ emp.first_name }} {{ emp.last_name }}</h1>
+<div class="card"><b>Revise salary</b> <span class="muted">— closes the current structure and opens a new one atomically (sp_revise_salary, COMMIT/ROLLBACK)</span>
+<form class="inline" method="post" style="margin-top:10px">
+<label>Basic<input type="number" step="0.01" name="basic" required></label><label>HRA<input type="number" step="0.01" name="hra" required></label>
+<label>Allowances<input type="number" step="0.01" name="allowances" required></label><label>Effective from<input type="date" name="effective_from" required></label>
+<button>Revise</button></form></div>
+<table><tr><th>ID</th><th class="num">Basic</th><th class="num">HRA</th><th class="num">Allowances</th><th class="num">PF %</th><th>From</th><th>To</th></tr>
+{% for s in hist %}<tr><td>{{ s.salary_id }}</td><td class="num">{{ s.basic|inr }}</td><td class="num">{{ s.hra|inr }}</td><td class="num">{{ s.allowances|inr }}</td>
+<td class="num">{{ s.pf_percent }}</td><td>{{ s.effective_from }}</td><td>{{ s.effective_to or 'current' }}</td></tr>{% endfor %}</table>
+{% endblock %}

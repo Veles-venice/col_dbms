@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% block title %}Attendance{% endblock %}{% block body %}
+<h1>Attendance</h1>
+<div class="card"><form class="inline" method="post">
+<label>Employee<select name="emp_id">{% for e in emps %}<option value="{{ e.emp_id }}">{{ e.emp_code }} · {{ e.first_name }}</option>{% endfor %}</select></label>
+<label>Date<input type="date" name="att_date" value="{{ day }}" required></label>
+<label>Status<select name="status"><option>PRESENT</option><option>HALF_DAY</option><option>ABSENT</option></select></label>
+<label>Check-in<input type="time" name="check_in" value="09:25"></label><label>Check-out<input type="time" name="check_out" value="18:30"></label>
+<button>Record</button></form><p class="muted" style="margin:8px 0 0">Validated by trigger: no future/duplicate/pre-joining dates, no attendance on approved leave, locked after payroll.</p></div>
+<form class="inline" method="get"><label>Day<input type="date" name="day" value="{{ day }}"></label><button class="ghost">Show</button></form>
+<h2>Register for {{ day }}</h2>
+<table><tr><th>Code</th><th>Name</th><th>Shift</th><th>Status</th><th>In</th><th>Out</th><th></th></tr>
+{% for r in rows %}<tr><td>{{ r.emp_code }}</td><td>{{ r.name }}</td><td>{{ r.shift_start.strftime('%H:%M') }}</td>
+<td>{% if r.status %}<span class="tag {{ r.status }}">{{ r.status }}</span>{% elif r.leave_status %}<span class="tag APPROVED">ON LEAVE</span>{% else %}<span class="muted">not marked</span>{% endif %}</td>
+<td class="{{ 'late' if r.late }}">{{ r.check_in.strftime('%H:%M') if r.check_in else '' }}</td><td>{{ r.check_out.strftime('%H:%M') if r.check_out else '' }}</td><td>{{ 'LATE' if r.late }}</td></tr>{% endfor %}</table>
+{% endblock %}
