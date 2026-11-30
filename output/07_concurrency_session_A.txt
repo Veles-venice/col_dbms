@@ -1,0 +1,106 @@
+Pager usage is off.
+DELETE FROM booking_audit WHERE booking_id IN (SELECT booking_id FROM booking WHERE lower(period)::date = CURRENT_DATE + 21);
+DELETE 0
+DELETE FROM booking WHERE lower(period)::date = CURRENT_DATE + 21;
+DELETE 0
+SELECT emp_code AS e1 FROM employee WHERE is_active AND emp_role='EMPLOYEE' AND dept_id <> 4 ORDER BY employee_id OFFSET 10 LIMIT 1 
+SELECT emp_code AS e3 FROM employee WHERE is_active AND emp_role='EMPLOYEE' AND dept_id <> 4 ORDER BY employee_id OFFSET 12 LIMIT 1 
+SELECT emp_code AS e5 FROM employee WHERE is_active AND emp_role='EMPLOYEE' AND dept_id <> 4 ORDER BY employee_id OFFSET 14 LIMIT 1 
+SELECT emp_code AS e7 FROM employee WHERE is_active AND emp_role='EMPLOYEE' AND dept_id <> 4 ORDER BY employee_id OFFSET 16 LIMIT 1 
+==== PART 1: A books Desk 102 10:00-12:00 and holds the transaction open ====
+BEGIN;
+BEGIN
+CALL sp_book_workspace('E1012', 'DESK-102', (CURRENT_DATE + 21) + TIME '10:00', (CURRENT_DATE + 21) + TIME '12:00', 1, 'CC-DEMO A', NULL);
+ p_booking_id 
+--------------
+         3120
+(1 row)
+
+SELECT pg_sleep(4);
+ pg_sleep 
+----------
+ 
+(1 row)
+
+COMMIT;
+COMMIT
+A: committed Desk 102 10-12
+==== PART 2: A books Desk 105 10:00-12:00, then changes its mind (ROLLBACK) ====
+BEGIN;
+BEGIN
+CALL sp_book_workspace('E1014', 'DESK-105', (CURRENT_DATE + 21) + TIME '10:00', (CURRENT_DATE + 21) + TIME '12:00', 1, 'CC-DEMO A2', NULL);
+ p_booking_id 
+--------------
+         3122
+(1 row)
+
+SELECT pg_sleep(3);
+ pg_sleep 
+----------
+ 
+(1 row)
+
+ROLLBACK;
+ROLLBACK
+A: rolled back – B's waiting insert can now succeed
+==== PART 3: deadlock – A locks DESK-106 then RM-NOVA ====
+BEGIN;
+BEGIN
+CALL sp_book_workspace('E1016', 'DESK-106', (CURRENT_DATE + 21) + TIME '14:00', (CURRENT_DATE + 21) + TIME '16:00', 1, 'CC-DEMO A3 desk', NULL);
+ p_booking_id 
+--------------
+         3124
+(1 row)
+
+SELECT pg_sleep(2);
+ pg_sleep 
+----------
+ 
+(1 row)
+
+CALL sp_book_workspace('E1016', 'RM-NOVA', (CURRENT_DATE + 21) + TIME '14:00', (CURRENT_DATE + 21) + TIME '15:00', 3, 'CC-DEMO A3 room', NULL);
+psql:07_concurrency_session_A.sql:42: ERROR:  deadlock detected
+DETAIL:  Process 3054 waits for ShareLock on transaction 8080; blocked by process 3056.
+Process 3056 waits for ShareLock on transaction 8078; blocked by process 3054.
+HINT:  See server log for query details.
+CONTEXT:  while checking exclusion constraint on tuple (47,11) in relation "booking"
+SQL statement "INSERT INTO booking(employee_id, workspace_id, period, attendees, title)
+        VALUES (v_emp, v_ws, tsrange(p_start, p_end, '[)'), p_attendees, p_title)
+        RETURNING booking_id"
+PL/pgSQL function sp_book_workspace(text,text,timestamp without time zone,timestamp without time zone,integer,text,integer) line 9 at SQL statement
+ROLLBACK;
+ROLLBACK
+A: part 3 finished – if "deadlock detected" appears above A was the victim, otherwise A got a BOOKING_CONFLICT after B
+==== PART 4: concurrent dynamic allocation in zone BLR1-QUIET ====
+SELECT pg_sleep(1);
+ pg_sleep 
+----------
+ 
+(1 row)
+
+BEGIN;
+BEGIN
+CALL sp_auto_allocate_desk('E1019', 'BLR1-QUIET', (CURRENT_DATE + 21) + TIME '09:00', (CURRENT_DATE + 21) + TIME '17:00', NULL, NULL);
+ p_ws_code | p_booking_id 
+-----------+--------------
+ DESK-118  |         3128
+(1 row)
+
+SELECT pg_sleep(3);
+ pg_sleep 
+----------
+ 
+(1 row)
+
+COMMIT;
+COMMIT
+A: final demo bookings
+SELECT e.emp_code, w.ws_code, b.period, b.title FROM booking b JOIN employee e USING (employee_id) JOIN workspace w USING (workspace_id)
+WHERE lower(b.period)::date = CURRENT_DATE + 21 ORDER BY w.ws_code, lower(b.period);
+ emp_code | ws_code  |                    period                     |     title      
+----------+----------+-----------------------------------------------+----------------
+ E1012    | DESK-102 | ["2026-12-22 10:00:00","2026-12-22 12:00:00") | CC-DEMO A
+ E1015    | DESK-105 | ["2026-12-22 11:00:00","2026-12-22 13:00:00") | CC-DEMO B2
+ E1019    | DESK-118 | ["2026-12-22 09:00:00","2026-12-22 17:00:00") | Auto-allocated
+(3 rows)
+

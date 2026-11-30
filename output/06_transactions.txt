@@ -1,0 +1,180 @@
+Pager usage is off.
+BEGIN;
+BEGIN
+DELETE FROM booking_audit WHERE booking_id IN (SELECT booking_id FROM booking WHERE title LIKE 'DEMO%' OR title = 'Auto-allocated');
+DELETE 0
+DELETE FROM booking WHERE title LIKE 'DEMO%' OR title = 'Auto-allocated';
+DELETE 0
+UPDATE workspace SET status = 'ACTIVE' WHERE ws_code = 'RM-VEGA';
+UPDATE 1
+COMMIT;
+COMMIT
+SELECT emp_code AS a FROM employee e WHERE is_active AND emp_role = 'EMPLOYEE' ORDER BY employee_id LIMIT 1 
+SELECT emp_code AS b FROM employee e WHERE is_active AND emp_role = 'EMPLOYEE' ORDER BY employee_id OFFSET 1 LIMIT 1 
+SELECT emp_code AS c FROM employee e WHERE is_active AND emp_role = 'EMPLOYEE' ORDER BY employee_id OFFSET 2 LIMIT 1 
+SELECT emp_code AS fm FROM employee WHERE emp_role = 'FACILITY_MGR' ORDER BY employee_id LIMIT 1 
+#### T1  MANDATORY CHALLENGE – Desk 102 assigned to employee A 10:00-12:00 (COMMIT)
+BEGIN;
+BEGIN
+CALL sp_book_workspace('E1002', 'DESK-102', (CURRENT_DATE + 20) + TIME '10:00', (CURRENT_DATE + 20) + TIME '12:00', 1, 'DEMO A', NULL);
+ p_booking_id 
+--------------
+         3110
+(1 row)
+
+COMMIT;
+COMMIT
+#### T2  Employee B asks for Desk 102 11:00-13:00 -> exclusion constraint -> ROLLBACK
+BEGIN;
+BEGIN
+CALL sp_book_workspace('E1003', 'DESK-102', (CURRENT_DATE + 20) + TIME '11:00', (CURRENT_DATE + 20) + TIME '13:00', 1, 'DEMO B overlap', NULL);
+psql:06_transactions.sql:30: ERROR:  BOOKING_CONFLICT: DESK-102 is already booked for an overlapping period of [2026-12-21 11:00:00, 2026-12-21 13:00:00)
+CONTEXT:  PL/pgSQL function sp_book_workspace(text,text,timestamp without time zone,timestamp without time zone,integer,text,integer) line 13 at RAISE
+ROLLBACK;
+ROLLBACK
+#### T3  Employee B takes Desk 102 12:00-14:00 instead (adjacent, half-open ranges) -> COMMIT
+BEGIN;
+BEGIN
+CALL sp_book_workspace('E1003', 'DESK-102', (CURRENT_DATE + 20) + TIME '12:00', (CURRENT_DATE + 20) + TIME '14:00', 1, 'DEMO B', NULL);
+ p_booking_id 
+--------------
+         3112
+(1 row)
+
+COMMIT;
+COMMIT
+SELECT e.emp_code, w.ws_code, b.period, b.status FROM booking b JOIN employee e USING (employee_id) JOIN workspace w USING (workspace_id)
+WHERE w.ws_code = 'DESK-102' AND lower(b.period)::date = (CURRENT_DATE + 20) ORDER BY lower(b.period);
+ emp_code | ws_code  |                    period                     |  status   
+----------+----------+-----------------------------------------------+-----------
+ E1002    | DESK-102 | ["2026-12-21 10:00:00","2026-12-21 12:00:00") | CONFIRMED
+ E1003    | DESK-102 | ["2026-12-21 12:00:00","2026-12-21 14:00:00") | CONFIRMED
+(2 rows)
+
+#### T4  SAVEPOINT – desk kept, failed room step undone, bigger room booked instead
+BEGIN;
+BEGIN
+CALL sp_book_workspace('E1004', 'DESK-103', (CURRENT_DATE + 20) + TIME '09:00', (CURRENT_DATE + 20) + TIME '17:00', 1, 'DEMO C desk', NULL);
+ p_booking_id 
+--------------
+         3113
+(1 row)
+
+SAVEPOINT room_step;
+SAVEPOINT
+CALL sp_book_workspace('E1004', 'RM-LYRA', (CURRENT_DATE + 20) + TIME '14:00', (CURRENT_DATE + 20) + TIME '15:00', 10, 'DEMO C workshop', NULL);
+psql:06_transactions.sql:46: ERROR:  Room RM-LYRA holds 6 people, 10 requested
+CONTEXT:  PL/pgSQL function trg_fn_booking_validate() line 26 at RAISE
+SQL statement "INSERT INTO booking(employee_id, workspace_id, period, attendees, title)
+        VALUES (v_emp, v_ws, tsrange(p_start, p_end, '[)'), p_attendees, p_title)
+        RETURNING booking_id"
+PL/pgSQL function sp_book_workspace(text,text,timestamp without time zone,timestamp without time zone,integer,text,integer) line 9 at SQL statement
+ROLLBACK TO SAVEPOINT room_step;
+ROLLBACK
+CALL sp_book_workspace('E1004', 'RM-KAVERI', (CURRENT_DATE + 20) + TIME '14:00', (CURRENT_DATE + 20) + TIME '15:00', 10, 'DEMO C workshop', NULL);
+ p_booking_id 
+--------------
+         3115
+(1 row)
+
+COMMIT;
+COMMIT
+SELECT w.ws_code, b.period, b.attendees, b.title FROM booking b JOIN workspace w USING (workspace_id) WHERE b.title LIKE 'DEMO C%';
+  ws_code  |                    period                     | attendees |      title      
+-----------+-----------------------------------------------+-----------+-----------------
+ DESK-103  | ["2026-12-21 09:00:00","2026-12-21 17:00:00") |         1 | DEMO C desk
+ RM-KAVERI | ["2026-12-21 14:00:00","2026-12-21 15:00:00") |        10 | DEMO C workshop
+(2 rows)
+
+#### T5  BR2 – employee C cannot hold a second desk at the same time (trigger + advisory lock) -> ROLLBACK
+BEGIN;
+BEGIN
+CALL sp_book_workspace('E1004', 'DESK-104', (CURRENT_DATE + 20) + TIME '11:00', (CURRENT_DATE + 20) + TIME '12:00', 1, 'DEMO C second desk', NULL);
+psql:06_transactions.sql:56: ERROR:  EMPLOYEE_ALREADY_HAS_DESK: E1004 already holds a desk during ["2026-12-21 11:00:00","2026-12-21 12:00:00")
+CONTEXT:  PL/pgSQL function trg_fn_booking_validate() line 45 at RAISE
+SQL statement "INSERT INTO booking(employee_id, workspace_id, period, attendees, title)
+        VALUES (v_emp, v_ws, tsrange(p_start, p_end, '[)'), p_attendees, p_title)
+        RETURNING booking_id"
+PL/pgSQL function sp_book_workspace(text,text,timestamp without time zone,timestamp without time zone,integer,text,integer) line 9 at SQL statement
+ROLLBACK;
+ROLLBACK
+#### T6  Check-in, early check-out frees the rest of the slot -> another employee books it (COMMIT)
+SELECT booking_id AS bka FROM booking WHERE title = 'DEMO A' 
+BEGIN;
+BEGIN
+CALL sp_check_in(3110, ((CURRENT_DATE + 20) + TIME '10:05')::timestamp);
+CALL
+CALL sp_check_out(3110, ((CURRENT_DATE + 20) + TIME '11:00')::timestamp);
+CALL
+SELECT emp_code AS d FROM employee WHERE is_active AND emp_role = 'EMPLOYEE' ORDER BY employee_id OFFSET 3 LIMIT 1 
+CALL sp_book_workspace('E1005', 'DESK-102', (CURRENT_DATE + 20) + TIME '11:00', (CURRENT_DATE + 20) + TIME '12:00', 1, 'DEMO D hour', NULL);
+ p_booking_id 
+--------------
+         3117
+(1 row)
+
+COMMIT;
+COMMIT
+SELECT e.emp_code, b.period, b.status, b.checked_in_at, b.checked_out_at FROM booking b JOIN employee e USING (employee_id)
+JOIN workspace w USING (workspace_id) WHERE w.ws_code = 'DESK-102' AND lower(b.period)::date = (CURRENT_DATE + 20) ORDER BY lower(b.period);
+ emp_code |                    period                     |  status   |    checked_in_at    |   checked_out_at    
+----------+-----------------------------------------------+-----------+---------------------+---------------------
+ E1002    | ["2026-12-21 10:00:00","2026-12-21 11:00:00") | COMPLETED | 2026-12-21 10:05:00 | 2026-12-21 11:00:00
+ E1005    | ["2026-12-21 11:00:00","2026-12-21 12:00:00") | CONFIRMED |                     | 
+ E1003    | ["2026-12-21 12:00:00","2026-12-21 14:00:00") | CONFIRMED |                     | 
+(3 rows)
+
+#### T7  Room put into MAINTENANCE -> its future bookings are cancelled by trigger (then re-activated)
+BEGIN;
+BEGIN
+CALL sp_book_workspace('E1002', 'RM-VEGA', (CURRENT_DATE + 20) + TIME '15:00', (CURRENT_DATE + 20) + TIME '16:00', 8, 'DEMO Vega review', NULL);
+ p_booking_id 
+--------------
+         3118
+(1 row)
+
+UPDATE workspace SET status = 'MAINTENANCE' WHERE ws_code = 'RM-VEGA';
+UPDATE 1
+SELECT b.title, b.status, c.reason FROM booking b LEFT JOIN cancellation c USING (booking_id) WHERE b.title = 'DEMO Vega review';
+      title       |  status   |                 reason                 
+------------------+-----------+----------------------------------------
+ DEMO Vega review | CANCELLED | Workspace RM-VEGA moved to MAINTENANCE
+(1 row)
+
+UPDATE workspace SET status = 'ACTIVE' WHERE ws_code = 'RM-VEGA';
+UPDATE 1
+COMMIT;
+COMMIT
+#### T8  Dynamic allocation – best free hot desk in BLR1-HOT for employee B (COMMIT)
+BEGIN;
+BEGIN
+CALL sp_auto_allocate_desk('E1003', 'BLR1-HOT', (CURRENT_DATE + 20) + TIME '15:00', (CURRENT_DATE + 20) + TIME '18:00', NULL, NULL);
+ p_ws_code | p_booking_id 
+-----------+--------------
+ DESK-101  |         3119
+(1 row)
+
+COMMIT;
+COMMIT
+#### T9  Cursor procedure releases no-shows (simulated time = demo day 11:00), then ROLLBACK
+BEGIN;
+BEGIN
+CALL sp_release_no_shows(((CURRENT_DATE + 20) + TIME '11:00')::timestamp, NULL);
+ p_released 
+------------
+        583
+(1 row)
+
+SELECT w.ws_code, b.title, b.status FROM booking b JOIN workspace w USING (workspace_id) WHERE b.title LIKE 'DEMO%' ORDER BY lower(b.period);
+  ws_code  |      title       |  status   
+-----------+------------------+-----------
+ DESK-103  | DEMO C desk      | NO_SHOW
+ DESK-102  | DEMO A           | COMPLETED
+ DESK-102  | DEMO D hour      | CONFIRMED
+ DESK-102  | DEMO B           | CONFIRMED
+ RM-KAVERI | DEMO C workshop  | CONFIRMED
+ RM-VEGA   | DEMO Vega review | CANCELLED
+(6 rows)
+
+ROLLBACK;
+ROLLBACK

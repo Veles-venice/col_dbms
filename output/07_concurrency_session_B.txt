@@ -1,0 +1,90 @@
+Pager usage is off.
+SELECT emp_code AS e2 FROM employee WHERE is_active AND emp_role='EMPLOYEE' AND dept_id <> 4 ORDER BY employee_id OFFSET 11 LIMIT 1 
+SELECT emp_code AS e4 FROM employee WHERE is_active AND emp_role='EMPLOYEE' AND dept_id <> 4 ORDER BY employee_id OFFSET 13 LIMIT 1 
+SELECT emp_code AS e6 FROM employee WHERE is_active AND emp_role='EMPLOYEE' AND dept_id <> 4 ORDER BY employee_id OFFSET 15 LIMIT 1 
+SELECT emp_code AS e8 FROM employee WHERE is_active AND emp_role='EMPLOYEE' AND dept_id <> 4 ORDER BY employee_id OFFSET 17 LIMIT 1 
+==== PART 1 ====
+BEGIN;
+BEGIN
+SELECT clock_timestamp() AS b_waiting_since;
+         b_waiting_since          
+----------------------------------
+ 2026-12-01 01:45:15.446994+05:30
+(1 row)
+
+CALL sp_book_workspace('E1013', 'DESK-102', (CURRENT_DATE + 21) + TIME '11:00', (CURRENT_DATE + 21) + TIME '13:00', 1, 'CC-DEMO B', NULL);
+psql:07_concurrency_session_B.sql:15: ERROR:  BOOKING_CONFLICT: DESK-102 is already booked for an overlapping period of [2026-12-22 11:00:00, 2026-12-22 13:00:00)
+CONTEXT:  PL/pgSQL function sp_book_workspace(text,text,timestamp without time zone,timestamp without time zone,integer,text,integer) line 13 at RAISE
+ROLLBACK;
+ROLLBACK
+SELECT clock_timestamp() AS b_done;
+              b_done              
+----------------------------------
+ 2026-12-01 01:45:18.454976+05:30
+(1 row)
+
+==== PART 2 ====
+SELECT pg_sleep(0.5);
+ pg_sleep 
+----------
+ 
+(1 row)
+
+BEGIN;
+BEGIN
+CALL sp_book_workspace('E1015', 'DESK-105', (CURRENT_DATE + 21) + TIME '11:00', (CURRENT_DATE + 21) + TIME '13:00', 1, 'CC-DEMO B2', NULL);
+ p_booking_id 
+--------------
+         3123
+(1 row)
+
+COMMIT;
+COMMIT
+B: Desk 105 11-13 committed after A rolled back
+==== PART 3 ====
+SELECT pg_sleep(0.5);
+ pg_sleep 
+----------
+ 
+(1 row)
+
+BEGIN;
+BEGIN
+CALL sp_book_workspace('E1018', 'RM-NOVA', (CURRENT_DATE + 21) + TIME '14:00', (CURRENT_DATE + 21) + TIME '15:00', 3, 'CC-DEMO B3 room', NULL);
+ p_booking_id 
+--------------
+         3125
+(1 row)
+
+SELECT pg_sleep(2);
+ pg_sleep 
+----------
+ 
+(1 row)
+
+CALL sp_book_workspace('E1018', 'DESK-106', (CURRENT_DATE + 21) + TIME '15:00', (CURRENT_DATE + 21) + TIME '17:00', 1, 'CC-DEMO B3 desk', NULL);
+ p_booking_id 
+--------------
+         3127
+(1 row)
+
+ROLLBACK;
+ROLLBACK
+==== PART 4 ====
+SELECT pg_sleep(2);
+ pg_sleep 
+----------
+ 
+(1 row)
+
+BEGIN;
+BEGIN
+CALL sp_auto_allocate_desk('E1020', 'BLR1-QUIET', (CURRENT_DATE + 21) + TIME '09:00', (CURRENT_DATE + 21) + TIME '17:00', NULL, NULL);
+psql:07_concurrency_session_B.sql:43: NOTICE:  desk DESK-118 taken concurrently – trying next
+ p_ws_code | p_booking_id 
+-----------+--------------
+ DESK-119  |         3130
+(1 row)
+
+COMMIT;
+COMMIT

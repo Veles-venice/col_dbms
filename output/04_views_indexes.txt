@@ -1,0 +1,23 @@
+---- EXPLAIN before index: "my bookings" for one employee ----
+                                QUERY PLAN                                
+--------------------------------------------------------------------------
+ Seq Scan on booking
+   Filter: ((employee_id = 25) AND (lower(period) >= (CURRENT_DATE - 7)))
+(2 rows)
+
+---- EXPLAIN after index ----
+                                     QUERY PLAN                                     
+------------------------------------------------------------------------------------
+ Bitmap Heap Scan on booking
+   Recheck Cond: ((employee_id = 25) AND (lower(period) >= (CURRENT_DATE - 7)))
+   ->  Bitmap Index Scan on idx_booking_emp_start
+         Index Cond: ((employee_id = 25) AND (lower(period) >= (CURRENT_DATE - 7)))
+(4 rows)
+
+---- The exclusion constraint's GiST index answers overlap (&&) queries ----
+                                                   QUERY PLAN                                                    
+-----------------------------------------------------------------------------------------------------------------
+ Seq Scan on booking
+   Filter: ((workspace_id = 5) AND (period && tsrange(LOCALTIMESTAMP, (LOCALTIMESTAMP + '02:00:00'::interval))))
+(2 rows)
+

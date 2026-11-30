@@ -1,0 +1,240 @@
+Pager usage is off.
+DO $$
+DECLARE r TEXT;
+BEGIN
+  FOREACH r IN ARRAY ARRAY['p3_employee','p3_facility_mgr','p3_security','p3_admin','p3_management'] LOOP
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN EXECUTE format('CREATE ROLE %I NOLOGIN', r); END IF;
+  END LOOP;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'p3_emp_demo') THEN CREATE ROLE p3_emp_demo LOGIN PASSWORD 'Emp#Demo2026'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'p3_fm_demo')  THEN CREATE ROLE p3_fm_demo  LOGIN PASSWORD 'Fm#Demo2026';  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'p3_sec_demo') THEN CREATE ROLE p3_sec_demo LOGIN PASSWORD 'Sec#Demo2026'; END IF;
+END $$;
+DO
+GRANT p3_employee TO p3_emp_demo;
+psql:08_security_rbac.sql:18: NOTICE:  role "p3_emp_demo" has already been granted membership in role "p3_employee" by role "postgres"
+GRANT ROLE
+GRANT p3_facility_mgr TO p3_fm_demo;
+psql:08_security_rbac.sql:18: NOTICE:  role "p3_fm_demo" has already been granted membership in role "p3_facility_mgr" by role "postgres"
+GRANT ROLE
+GRANT p3_security TO p3_sec_demo;
+psql:08_security_rbac.sql:18: NOTICE:  role "p3_sec_demo" has already been granted membership in role "p3_security" by role "postgres"
+GRANT ROLE
+REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC;
+REVOKE
+REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC;
+REVOKE
+REVOKE ALL ON ALL PROCEDURES IN SCHEMA public FROM PUBLIC;
+REVOKE
+GRANT USAGE ON SCHEMA public TO p3_employee, p3_facility_mgr, p3_security, p3_admin, p3_management;
+GRANT
+GRANT SELECT ON office, floor, zone, workspace, desk, room, amenity, workspace_amenity,
+                v_current_availability, v_room_finder, v_today_schedule TO p3_employee;
+GRANT
+GRANT SELECT ON booking TO p3_employee;
+GRANT
+GRANT EXECUTE ON FUNCTION fn_workspace_available(INT, TIMESTAMP, TIMESTAMP), fn_free_desks(TEXT, TIMESTAMP, TIMESTAMP) TO p3_employee;
+GRANT
+GRANT EXECUTE ON PROCEDURE sp_book_workspace, sp_auto_allocate_desk, sp_cancel_booking, sp_check_in, sp_check_out TO p3_employee;
+GRANT
+GRANT p3_employee TO p3_facility_mgr;
+psql:08_security_rbac.sql:33: NOTICE:  role "p3_facility_mgr" has already been granted membership in role "p3_employee" by role "postgres"
+GRANT ROLE
+GRANT INSERT, UPDATE ON office, floor, zone, workspace, desk, room, amenity, workspace_amenity TO p3_facility_mgr;
+GRANT
+GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO p3_facility_mgr;
+GRANT
+GRANT SELECT ON cancellation, v_no_shows, v_zone_utilization_30d, booking_audit TO p3_facility_mgr;
+GRANT
+GRANT INSERT ON cancellation, booking_audit TO p3_facility_mgr;
+GRANT
+GRANT UPDATE ON booking TO p3_facility_mgr;
+GRANT
+GRANT EXECUTE ON PROCEDURE sp_release_no_shows TO p3_facility_mgr;
+GRANT
+GRANT SELECT, INSERT ON access_log TO p3_security;
+GRANT
+GRANT USAGE ON SEQUENCE access_log_log_id_seq TO p3_security;
+GRANT
+GRANT SELECT (employee_id, emp_code, full_name, badge_no, is_active) ON employee TO p3_security;
+GRANT
+GRANT SELECT (workspace_id, employee_id, period, status) ON booking TO p3_security;
+GRANT
+GRANT SELECT ON v_zone_utilization_30d, v_current_availability TO p3_management;
+GRANT
+GRANT EXECUTE ON FUNCTION fn_utilization_pct(INT, DATE, DATE) TO p3_management;
+GRANT
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO p3_admin;
+GRANT
+GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO p3_admin;
+GRANT
+REVOKE UPDATE, DELETE ON booking_audit, access_log FROM p3_admin;
+REVOKE
+ALTER TABLE booking ENABLE ROW LEVEL SECURITY;
+ALTER TABLE
+DROP POLICY IF EXISTS pol_own_bookings ON booking;
+psql:08_security_rbac.sql:57: NOTICE:  policy "pol_own_bookings" for relation "booking" does not exist, skipping
+DROP POLICY
+DROP POLICY IF EXISTS pol_staff_bookings ON booking;
+psql:08_security_rbac.sql:58: NOTICE:  policy "pol_staff_bookings" for relation "booking" does not exist, skipping
+DROP POLICY
+CREATE POLICY pol_own_bookings ON booking FOR SELECT TO p3_employee
+  USING (employee_id = (SELECT employee_id FROM employee WHERE emp_code = current_setting('app.emp_code', true)));
+CREATE POLICY
+CREATE POLICY pol_staff_bookings ON booking FOR ALL TO p3_facility_mgr, p3_security, p3_admin USING (true) WITH CHECK (true);
+CREATE POLICY
+GRANT SELECT (employee_id, emp_code) ON employee TO p3_employee;
+GRANT
+--- RBAC 1: employee inserts a booking directly (bypassing validation) -> permission denied
+SET ROLE p3_emp_demo;
+SET
+INSERT INTO booking(employee_id, workspace_id, period) VALUES (1, 1, tsrange(localtimestamp, localtimestamp + interval '1 h'));
+psql:08_security_rbac.sql:66: ERROR:  permission denied for table booking
+RESET ROLE;
+RESET
+--- RBAC 2: RLS – employee E1001 sees only own bookings
+SET ROLE p3_emp_demo;
+SET
+SET app.emp_code = 'E1001';
+SET
+SELECT count(*) AS my_rows, count(DISTINCT employee_id) AS distinct_owners FROM booking;
+ my_rows | distinct_owners 
+---------+-----------------
+       9 |               1
+(1 row)
+
+RESET app.emp_code;
+RESET
+RESET ROLE;
+RESET
+--- RBAC 3: security can see periods but NOT meeting titles (column privilege)
+SET ROLE p3_sec_demo;
+SET
+SELECT workspace_id, period, status FROM booking LIMIT 2;
+ workspace_id |                    period                     |  status   
+--------------+-----------------------------------------------+-----------
+            8 | ["2026-10-06 09:00:00","2026-10-06 17:00:00") | COMPLETED
+           44 | ["2026-10-06 10:00:00","2026-10-06 14:00:00") | COMPLETED
+(2 rows)
+
+SELECT title FROM booking LIMIT 1;
+psql:08_security_rbac.sql:79: ERROR:  permission denied for table booking
+RESET ROLE;
+RESET
+--- RBAC 4: facility manager can retire a desk; employee cannot
+SET ROLE p3_emp_demo;
+SET
+UPDATE workspace SET status = 'RETIRED' WHERE ws_code = 'DESK-101';
+psql:08_security_rbac.sql:84: ERROR:  permission denied for table workspace
+RESET ROLE;
+RESET
+SET ROLE p3_fm_demo;
+SET
+BEGIN;
+BEGIN
+UPDATE workspace SET status = 'MAINTENANCE' WHERE ws_code = 'DESK-101';
+UPDATE 1
+ROLLBACK;
+ROLLBACK
+RESET ROLE;
+RESET
+--- Privilege matrix
+SELECT grantee, table_name, string_agg(DISTINCT privilege_type, ',') AS privileges
+FROM information_schema.role_table_grants WHERE grantee LIKE 'p3_%' GROUP BY grantee, table_name ORDER BY grantee, table_name;
+     grantee     |       table_name       |         privileges          
+-----------------+------------------------+-----------------------------
+ p3_admin        | access_log             | INSERT,SELECT
+ p3_admin        | amenity                | DELETE,INSERT,SELECT,UPDATE
+ p3_admin        | booking                | DELETE,INSERT,SELECT,UPDATE
+ p3_admin        | booking_audit          | INSERT,SELECT
+ p3_admin        | cancellation           | DELETE,INSERT,SELECT,UPDATE
+ p3_admin        | department             | DELETE,INSERT,SELECT,UPDATE
+ p3_admin        | desk                   | DELETE,INSERT,SELECT,UPDATE
+ p3_admin        | employee               | DELETE,INSERT,SELECT,UPDATE
+ p3_admin        | floor                  | DELETE,INSERT,SELECT,UPDATE
+ p3_admin        | office                 | DELETE,INSERT,SELECT,UPDATE
+ p3_admin        | room                   | DELETE,INSERT,SELECT,UPDATE
+ p3_admin        | v_current_availability | DELETE,INSERT,SELECT,UPDATE
+ p3_admin        | v_no_shows             | DELETE,INSERT,SELECT,UPDATE
+ p3_admin        | v_room_finder          | DELETE,INSERT,SELECT,UPDATE
+ p3_admin        | v_today_schedule       | DELETE,INSERT,SELECT,UPDATE
+ p3_admin        | v_zone_utilization_30d | DELETE,INSERT,SELECT,UPDATE
+ p3_admin        | workspace              | DELETE,INSERT,SELECT,UPDATE
+ p3_admin        | workspace_amenity      | DELETE,INSERT,SELECT,UPDATE
+ p3_admin        | zone                   | DELETE,INSERT,SELECT,UPDATE
+ p3_employee     | amenity                | SELECT
+ p3_employee     | booking                | SELECT
+ p3_employee     | desk                   | SELECT
+ p3_employee     | floor                  | SELECT
+ p3_employee     | office                 | SELECT
+ p3_employee     | room                   | SELECT
+ p3_employee     | v_current_availability | SELECT
+ p3_employee     | v_room_finder          | SELECT
+ p3_employee     | v_today_schedule       | SELECT
+ p3_employee     | workspace              | SELECT
+ p3_employee     | workspace_amenity      | SELECT
+ p3_employee     | zone                   | SELECT
+ p3_facility_mgr | amenity                | INSERT,UPDATE
+ p3_facility_mgr | booking                | UPDATE
+ p3_facility_mgr | booking_audit          | INSERT,SELECT
+ p3_facility_mgr | cancellation           | INSERT,SELECT
+ p3_facility_mgr | desk                   | INSERT,UPDATE
+ p3_facility_mgr | floor                  | INSERT,UPDATE
+ p3_facility_mgr | office                 | INSERT,UPDATE
+ p3_facility_mgr | room                   | INSERT,UPDATE
+ p3_facility_mgr | v_no_shows             | SELECT
+ p3_facility_mgr | v_zone_utilization_30d | SELECT
+ p3_facility_mgr | workspace              | INSERT,UPDATE
+ p3_facility_mgr | workspace_amenity      | INSERT,UPDATE
+ p3_facility_mgr | zone                   | INSERT,UPDATE
+ p3_management   | v_current_availability | SELECT
+ p3_management   | v_zone_utilization_30d | SELECT
+ p3_security     | access_log             | INSERT,SELECT
+(47 rows)
+
+CREATE OR REPLACE FUNCTION fn_find_rooms_unsafe(p_amenity TEXT)
+RETURNS TABLE (ws_code VARCHAR, room_name VARCHAR) LANGUAGE plpgsql AS $$
+BEGIN
+  RETURN QUERY EXECUTE 'SELECT w.ws_code, r.room_name FROM room r JOIN workspace w USING (workspace_id)
+      JOIN workspace_amenity wa USING (workspace_id) JOIN amenity a USING (amenity_id)
+      WHERE w.status = ''ACTIVE'' AND a.amenity_code = ''' || p_amenity || '''';
+END $$;
+CREATE FUNCTION
+CREATE OR REPLACE FUNCTION fn_find_rooms_safe(p_amenity TEXT)
+RETURNS TABLE (ws_code VARCHAR, room_name VARCHAR) LANGUAGE plpgsql AS $$
+BEGIN
+  RETURN QUERY EXECUTE 'SELECT w.ws_code, r.room_name FROM room r JOIN workspace w USING (workspace_id)
+      JOIN workspace_amenity wa USING (workspace_id) JOIN amenity a USING (amenity_id)
+      WHERE w.status = ''ACTIVE'' AND a.amenity_code = $1' USING p_amenity;
+END $$;
+CREATE FUNCTION
+REVOKE ALL ON FUNCTION fn_find_rooms_unsafe(TEXT) FROM PUBLIC;
+REVOKE
+GRANT EXECUTE ON FUNCTION fn_find_rooms_safe(TEXT) TO p3_employee;
+GRANT
+--- normal search: rooms with PROJECTOR
+SELECT * FROM fn_find_rooms_safe('PROJECTOR');
+  ws_code  | room_name 
+-----------+-----------
+ RM-ATLAS  | Atlas
+ RM-ACAD   | Academy
+ RM-DECCAN | Deccan
+ RM-TOWN   | Town Hall
+(4 rows)
+
+--- UNION-based injection on the UNSAFE function: dumps employee e-mails
+SELECT * FROM fn_find_rooms_unsafe($$x' UNION SELECT emp_code, email FROM employee --$$) LIMIT 5;
+ ws_code |         room_name         
+---------+---------------------------
+ E1062   | varun.bansal62@acme.in
+ E1032   | tara.mehta32@acme.in
+ E1054   | prisha.malhotra54@acme.in
+ E1049   | priya.yadav49@acme.in
+ E1037   | yash.pillai37@acme.in
+(5 rows)
+
+--- same payload on the SAFE function -> 0 rows
+SELECT * FROM fn_find_rooms_safe($$x' UNION SELECT emp_code, email FROM employee --$$);
+ ws_code | room_name 
+---------+-----------
+(0 rows)
+

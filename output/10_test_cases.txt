@@ -1,0 +1,64 @@
+psql:10_test_cases.sql:39: NOTICE:  PASS | TC-01 | Positive | Employee A books Desk 102 10:00-12:00
+
+psql:10_test_cases.sql:41: NOTICE:  PASS | TC-02 | Positive | Employee B books Desk 102 12:00-14:00 (adjacent range accepted)
+
+psql:10_test_cases.sql:43: NOTICE:  PASS | TC-03 | Positive | Room Kaveri (16 seats) booked for 12 attendees
+
+psql:10_test_cases.sql:51: NOTICE:  PASS | TC-04 | Positive | Dynamic allocation returns a free hot desk in BLR1-QUIET
+
+psql:10_test_cases.sql:53: NOTICE:  PASS | TC-05 | Positive | Check-in 5 minutes after start is accepted
+
+psql:10_test_cases.sql:55: NOTICE:  PASS | TC-06 | Positive | Owner cancels a future room booking -> CANCELLED + cancellation row
+
+psql:10_test_cases.sql:57: NOTICE:  PASS | TC-07 | Positive | Availability view returns exactly one row per workspace
+
+psql:10_test_cases.sql:61: NOTICE:  PASS | TC-08 | Negative | MANDATORY: Desk 102 11:00-13:00 for C overlaps A and B -> exclusion constraint → rejected: BOOKING_CONFLICT: DESK-102 is already booked for an overlapping period of [2026-
+
+psql:10_test_cases.sql:63: NOTICE:  PASS | TC-09 | Negative | 12 people in Lyra (capacity 6) is rejected → rejected: Room RM-LYRA holds 6 people, 12 requested
+
+psql:10_test_cases.sql:65: NOTICE:  PASS | TC-10 | Negative | Booking at 06:00 is outside office hours → rejected: Booking ["2026-12-31 06:00:00","2026-12-31 08:00:00") must lie within office hou
+
+psql:10_test_cases.sql:67: NOTICE:  PASS | TC-11 | Negative | Employee A cannot hold a second desk at the same time (BR2) → rejected: EMPLOYEE_ALREADY_HAS_DESK: E1042 already holds a desk during ["2026-12-31 11:00:
+
+psql:10_test_cases.sql:69: NOTICE:  PASS | TC-12 | Negative | Desk under MAINTENANCE (DESK-110) cannot be booked → rejected: Workspace DESK-110 is MAINTENANCE and cannot be booked
+
+psql:10_test_cases.sql:71: NOTICE:  PASS | TC-13 | Negative | A FIXED desk cannot be booked by someone else → rejected: Desk DESK-125 is assigned to another employee
+
+psql:10_test_cases.sql:73: NOTICE:  PASS | TC-14 | Negative | Product employee cannot book a desk in the Engineering team zone → rejected: Desk DESK-131 is in a team zone reserved for another department
+
+psql:10_test_cases.sql:75: NOTICE:  PASS | TC-15 | Negative | Check-in 1 hour before start is outside the window → rejected: Check-in window is 15 min before to 30 min after 2026-12-31 12:00:00
+
+psql:10_test_cases.sql:77: NOTICE:  PASS | TC-16 | Negative | Employee C cannot cancel employee B's booking → rejected: Only the owner or a facility manager can cancel booking 3132
+
+psql:10_test_cases.sql:79: NOTICE:  PASS | TC-17 | Negative | Meeting room for 5 hours exceeds the 4-hour limit → rejected: Meeting rooms can be booked for at most 4 hours
+
+psql:10_test_cases.sql:83: NOTICE:  PASS | TC-18 | Integrity | Booking spanning midnight violates CHECK chk_period_sameday → rejected: new row for relation "booking" violates check constraint "chk_period_sameday"
+
+psql:10_test_cases.sql:85: NOTICE:  PASS | TC-19 | Integrity | A ROOM workspace cannot also get a DESK sub-type row (disjointness via composite FK) → rejected: insert or update on table "desk" violates foreign key constraint "desk_workspace
+
+psql:10_test_cases.sql:87: NOTICE:  PASS | TC-20 | Integrity | Duplicate workspace code violates UNIQUE → rejected: duplicate key value violates unique constraint "workspace_ws_code_key"
+
+psql:10_test_cases.sql:90: NOTICE:  PASS | TC-21 | Integrity | FIXED desk without an assignee violates CHECK → rejected: new row for relation "desk" violates check constraint "chk_fixed_has_owner"
+
+psql:10_test_cases.sql:92: NOTICE:  PASS | TC-22 | Integrity | Employee as own manager violates CHECK → rejected: new row for relation "employee" violates check constraint "chk_not_own_manager"
+
+psql:10_test_cases.sql:94: NOTICE:  PASS | TC-23 | Integrity | Range whose end is before its start is rejected → rejected: range lower bound must be less than or equal to range upper bound
+
+psql:10_test_cases.sql:96: NOTICE:  PASS | TC-24 | Integrity | Duplicate floor number in the same office violates UNIQUE(office_id, floor_no) → rejected: duplicate key value violates unique constraint "floor_office_id_floor_no_key"
+
+psql:10_test_cases.sql:98: NOTICE:  PASS | TC-25 | Integrity | Access log direction must be IN/OUT (CHECK) → rejected: new row for relation "access_log" violates check constraint "access_log_directio
+
+psql:10_test_cases.sql:126: NOTICE:  PASS | TC-26 | Transaction | Putting RM-VEGA into MAINTENANCE auto-cancels its future bookings (trigger)
+
+psql:10_test_cases.sql:128: NOTICE:  PASS | TC-27 | Transaction | Audit trail has INSERT and CHECKED_IN rows for TEST A
+
+psql:10_test_cases.sql:130: NOTICE:  PASS | TC-28 | Transaction | Cursor job releases TEST B as NO_SHOW when run at 12:31 on the demo day
+
+psql:10_test_cases.sql:132: NOTICE:  PASS | TC-29 | Transaction | Early check-out shrinks the period so the rest of the slot becomes free
+
+psql:10_test_cases.sql:150: NOTICE:  PASS | TC-30 | Concurrency | 2nd session booking Desk 102 11:00-13:00 waits on our uncommitted row (exclusion) -> lock timeout
+
+psql:10_test_cases.sql:153: NOTICE:  PASS | TC-31 | Concurrency | 2nd session booking ANOTHER desk for employee A waits on the advisory lock (BR2) -> lock timeout
+
+psql:10_test_cases.sql:156: NOTICE:  PASS | TC-32 | Concurrency | No overlapping live bookings exist anywhere (self-join on &&)
+

@@ -1,0 +1,471 @@
+Pager usage is off.
+Null display is "—".
+== Q1  Rooms with capacity >= 20 that are FREE tomorrow 14:00-16:00 (range overlap operator &&)
+SELECT w.ws_code, r.room_name, r.capacity, o.office_code
+FROM room r JOIN workspace w USING (workspace_id) JOIN zone z USING (zone_id) JOIN floor f USING (floor_id) JOIN office o USING (office_id)
+WHERE r.capacity >= 20 AND w.status = 'ACTIVE'
+  AND NOT EXISTS (SELECT 1 FROM booking b WHERE b.workspace_id = w.workspace_id
+                   AND b.status IN ('CONFIRMED','CHECKED_IN') AND b.period && tsrange(((CURRENT_DATE + 1) + TIME '14:00'), ((CURRENT_DATE + 1) + TIME '16:00')))
+ORDER BY r.capacity;
+  ws_code  | room_name | capacity | office_code 
+-----------+-----------+----------+-------------
+ RM-DECCAN | Deccan    |       20 | PNQ-HUB
+ RM-ACAD   | Academy   |       40 | BLR-HQ
+(2 rows)
+
+== Q2  PEAK booking hours – concurrent live bookings per hour of day (generate_series CROSS JOIN + RANK)
+WITH hours AS (SELECT generate_series(7, 21) AS h),
+     load AS (
+  SELECT h.h AS hour_of_day, count(*) AS bookings_x_days
+  FROM hours h CROSS JOIN LATERAL (
+       SELECT 1 FROM booking b
+       WHERE b.status IN ('COMPLETED','CHECKED_IN') AND lower(b.period) >= CURRENT_DATE - 28
+         AND b.period && tsrange(lower(b.period)::date + make_time(h.h, 0, 0), lower(b.period)::date + make_time(h.h, 59, 59))) x
+  GROUP BY h.h)
+SELECT hour_of_day, ROUND(bookings_x_days / 20.0, 1) AS avg_concurrent_per_working_day,
+       RANK() OVER (ORDER BY bookings_x_days DESC) AS peak_rank
+FROM load ORDER BY hour_of_day;
+ hour_of_day | avg_concurrent_per_working_day | peak_rank 
+-------------+--------------------------------+-----------
+           8 |                            8.6 |        10
+           9 |                           21.1 |         8
+          10 |                           32.5 |         4
+          11 |                           39.2 |         1
+          12 |                           38.0 |         2
+          13 |                           35.5 |         3
+          14 |                           31.7 |         5
+          15 |                           27.3 |         6
+          16 |                           21.4 |         7
+          17 |                           14.1 |         9
+          18 |                            7.0 |        11
+          19 |                            2.5 |        12
+          20 |                            1.2 |        13
+          21 |                            0.3 |        14
+(14 rows)
+
+== Q3  Rank ZONES by utilisation (RANK and DENSE_RANK within each zone type)
+SELECT zone_code, zone_type, workspaces, avg_utilization_pct,
+       RANK()       OVER (ORDER BY avg_utilization_pct DESC)                        AS overall_rank,
+       DENSE_RANK() OVER (PARTITION BY zone_type ORDER BY avg_utilization_pct DESC) AS rank_in_type
+FROM v_zone_utilization_30d ORDER BY overall_rank;
+  zone_code  | zone_type | workspaces | avg_utilization_pct | overall_rank | rank_in_type 
+-------------+-----------+------------+---------------------+--------------+--------------
+ PNQ2-QUIET  | QUIET     |          4 |               40.58 |            1 |            1
+ PNQ1-OPEN   | COLLAB    |         12 |               37.80 |            2 |            1
+ BLR1-QUIET  | QUIET     |          8 |               30.71 |            3 |            2
+ BLR1-HOT    | COLLAB    |         14 |               30.21 |            4 |            2
+ BLR2-COLLAB | COLLAB    |          9 |               27.97 |            5 |            3
+ BLR3-FOCUS  | FOCUS     |          6 |               23.49 |            6 |            1
+ BLR2-ENG    | TEAM      |         14 |               11.18 |            7 |            1
+ BLR3-MEET   | MEETING   |          3 |                9.52 |            8 |            1
+ PNQ2-SALES  | TEAM      |          6 |                9.26 |            9 |            2
+ PNQ1-MEET   | MEETING   |          3 |                8.07 |           10 |            2
+ BLR1-MEET   | MEETING   |          5 |                8.00 |           11 |            3
+ BLR3-EXEC   | EXECUTIVE |          4 |                3.02 |           12 |            1
+(12 rows)
+
+== Q4  Employees with reservations but NO check-in (no-shows) in the last 30 days – and no badge swipe that day
+SELECT e.emp_code, e.full_name, d.dept_code, count(*) AS no_shows,
+       count(*) FILTER (WHERE NOT EXISTS (SELECT 1 FROM access_log a WHERE a.employee_id = b.employee_id
+                                           AND a.direction = 'IN' AND a.event_ts::date = lower(b.period)::date)) AS not_even_in_building
+FROM booking b JOIN employee e USING (employee_id) JOIN department d USING (dept_id)
+WHERE b.status = 'NO_SHOW' AND lower(b.period) >= CURRENT_DATE - 30
+GROUP BY e.emp_code, e.full_name, d.dept_code HAVING count(*) >= 2 ORDER BY no_shows DESC;
+ emp_code |    full_name    | dept_code | no_shows | not_even_in_building 
+----------+-----------------+-----------+----------+----------------------
+ E1016    | Manav Joshi     | ENG       |        4 |                    4
+ E1097    | Diya Kulkarni   | FIN       |        4 |                    4
+ E1027    | Aadhya Rao      | ENG       |        3 |                    3
+ E1078    | Atharv Kulkarni | SAL       |        3 |                    3
+ E1053    | Aanya Rao       | PRD       |        3 |                    2
+ E1092    | Ira Bhat        | MKT       |        3 |                    3
+ E1096    | Gurpreet Gupta  | FIN       |        3 |                    2
+ E1099    | Nikhil Reddy    | FIN       |        3 |                    3
+ E1103    | Tara Nair       | HR        |        3 |                    3
+ E1110    | Vivaan Chauhan  | FAC       |        3 |                    3
+ E1028    | Aditya Agarwal  | ENG       |        3 |                    1
+ E1114    | Vivaan Reddy    | FAC       |        3 |                    2
+ E1025    | Dev Desai       | ENG       |        3 |                    3
+ E1073    | Yash Mehta      | SAL       |        2 |                    2
+ E1075    | Ayaan Yadav     | SAL       |        2 |                    2
+ E1077    | Sai Bose        | SAL       |        2 |                    2
+ E1084    | Tanvi Patel     | MKT       |        2 |                    2
+ E1062    | Varun Bansal    | DES       |        2 |                    2
+ E1007    | Aditya Kulkarni | ENG       |        2 |                    2
+ E1015    | Avni Desai      | ENG       |        2 |                    2
+ E1022    | Prisha Desai    | ENG       |        2 |                    2
+ E1029    | Diya Desai      | ENG       |        2 |                    2
+ E1042    | Aditya Menon    | PRD       |        2 |                    2
+ E1052    | Ayaan Patel     | PRD       |        2 |                    1
+ E1055    | Aryan Menon     | DES       |        2 |                    2
+ E1056    | Arjun Sharma    | DES       |        2 |                    1
+ E1060    | Kavya Pandey    | DES       |        2 |                    1
+ E1005    | Simran Menon    | ENG       |        2 |                    2
+ E1064    | Simran Rao      | DES       |        2 |                    2
+ E1067    | Ayaan Bansal    | SAL       |        2 |                    2
+(30 rows)
+
+== Q5  Workspaces whose utilisation is BELOW the average of their kind (CTE + correlated comparison)
+WITH u AS (
+  SELECT w.ws_code, w.ws_kind, fn_utilization_pct(w.workspace_id, CURRENT_DATE - 30, CURRENT_DATE - 1) AS util
+  FROM workspace w WHERE w.status = 'ACTIVE')
+SELECT ws_code, ws_kind, util, ROUND((SELECT AVG(util) FROM u u2 WHERE u2.ws_kind = u.ws_kind), 2) AS avg_of_kind
+FROM u WHERE util < (SELECT AVG(util) FROM u u2 WHERE u2.ws_kind = u.ws_kind)
+ORDER BY ws_kind, util LIMIT 20;
+ ws_code  | ws_kind | util  | avg_of_kind 
+----------+---------+-------+-------------
+ CABIN-4  | DESK    |  0.00 |       25.40
+ CABIN-3  | DESK    |  0.00 |       25.40
+ CABIN-1  | DESK    |  0.00 |       25.40
+ DESK-125 | DESK    |  1.27 |       25.40
+ DESK-167 | DESK    |  2.38 |       25.40
+ DESK-127 | DESK    |  2.54 |       25.40
+ DESK-133 | DESK    |  5.40 |       25.40
+ DESK-165 | DESK    |  5.56 |       25.40
+ DESK-131 | DESK    |  6.35 |       25.40
+ DESK-168 | DESK    |  7.94 |       25.40
+ DESK-126 | DESK    |  8.25 |       25.40
+ DESK-129 | DESK    |  8.25 |       25.40
+ DESK-128 | DESK    |  8.89 |       25.40
+ DESK-164 | DESK    | 10.32 |       25.40
+ DESK-163 | DESK    | 11.11 |       25.40
+ CABIN-2  | DESK    | 12.06 |       25.40
+ DESK-134 | DESK    | 12.70 |       25.40
+ DESK-130 | DESK    | 14.92 |       25.40
+ DESK-161 | DESK    | 15.87 |       25.40
+ DESK-138 | DESK    | 17.14 |       25.40
+(20 rows)
+
+== Q6  CTE: DAILY occupancy per office and a 5-day moving average (window AVG ... ROWS)
+WITH daily AS (
+  SELECT lower(b.period)::date AS day, o.office_code, count(DISTINCT b.employee_id) AS people
+  FROM booking b JOIN workspace w USING (workspace_id) JOIN zone z USING (zone_id) JOIN floor f USING (floor_id) JOIN office o USING (office_id)
+  WHERE b.status IN ('COMPLETED','CHECKED_IN') AND lower(b.period) >= CURRENT_DATE - 21
+  GROUP BY 1, 2)
+SELECT day, to_char(day, 'Dy') AS dow, office_code, people,
+       ROUND(AVG(people) OVER (PARTITION BY office_code ORDER BY day ROWS BETWEEN 4 PRECEDING AND CURRENT ROW), 1) AS moving_avg_5d
+FROM daily ORDER BY office_code, day;
+    day     | dow | office_code | people | moving_avg_5d 
+------------+-----+-------------+--------+---------------
+ 2026-11-10 | Tue | BLR-HQ      |     26 |          26.0
+ 2026-11-11 | Wed | BLR-HQ      |     26 |          26.0
+ 2026-11-12 | Thu | BLR-HQ      |     29 |          27.0
+ 2026-11-13 | Fri | BLR-HQ      |     38 |          29.8
+ 2026-11-16 | Mon | BLR-HQ      |     32 |          30.2
+ 2026-11-17 | Tue | BLR-HQ      |     31 |          31.2
+ 2026-11-18 | Wed | BLR-HQ      |     27 |          31.4
+ 2026-11-19 | Thu | BLR-HQ      |     39 |          33.4
+ 2026-11-20 | Fri | BLR-HQ      |     33 |          32.4
+ 2026-11-23 | Mon | BLR-HQ      |     25 |          31.0
+ 2026-11-24 | Tue | BLR-HQ      |     34 |          31.6
+ 2026-11-25 | Wed | BLR-HQ      |     27 |          31.6
+ 2026-11-26 | Thu | BLR-HQ      |     43 |          32.4
+ 2026-11-27 | Fri | BLR-HQ      |     32 |          32.2
+ 2026-11-30 | Mon | BLR-HQ      |     30 |          33.2
+ 2026-11-10 | Tue | PNQ-HUB     |     12 |          12.0
+ 2026-11-11 | Wed | PNQ-HUB     |     15 |          13.5
+ 2026-11-12 | Thu | PNQ-HUB     |     16 |          14.3
+ 2026-11-13 | Fri | PNQ-HUB     |     14 |          14.3
+ 2026-11-16 | Mon | PNQ-HUB     |     15 |          14.4
+ 2026-11-17 | Tue | PNQ-HUB     |     14 |          14.8
+ 2026-11-18 | Wed | PNQ-HUB     |     12 |          14.2
+ 2026-11-19 | Thu | PNQ-HUB     |     16 |          14.2
+ 2026-11-20 | Fri | PNQ-HUB     |     14 |          14.2
+ 2026-11-23 | Mon | PNQ-HUB     |     10 |          13.2
+ 2026-11-24 | Tue | PNQ-HUB     |      8 |          12.0
+ 2026-11-25 | Wed | PNQ-HUB     |     10 |          11.6
+ 2026-11-26 | Thu | PNQ-HUB     |      9 |          10.2
+ 2026-11-27 | Fri | PNQ-HUB     |     16 |          10.6
+ 2026-11-30 | Mon | PNQ-HUB     |     12 |          11.0
+(30 rows)
+
+== Q7  CTE: WEEKLY occupancy trend with week-over-week change (LAG)
+WITH weekly AS (
+  SELECT date_trunc('week', lower(period))::date AS week, count(*) AS desk_days
+  FROM booking b JOIN workspace w USING (workspace_id)
+  WHERE w.ws_kind = 'DESK' AND b.status IN ('COMPLETED','CHECKED_IN') GROUP BY 1)
+SELECT week, desk_days, desk_days - LAG(desk_days) OVER (ORDER BY week) AS change_vs_prev_week FROM weekly ORDER BY week;
+    week    | desk_days | change_vs_prev_week 
+------------+-----------+---------------------
+ 2026-10-05 |       181 |                   —
+ 2026-10-12 |       222 |                  41
+ 2026-10-19 |       220 |                  -2
+ 2026-10-26 |       204 |                 -16
+ 2026-11-02 |       199 |                  -5
+ 2026-11-09 |       189 |                 -10
+ 2026-11-16 |       195 |                   6
+ 2026-11-23 |       171 |                 -24
+ 2026-11-30 |        36 |                -135
+(9 rows)
+
+== Q8  RECURSIVE CTE: reporting hierarchy below the Engineering head
+WITH RECURSIVE org AS (
+  SELECT employee_id, full_name, manager_id, 0 AS depth, full_name::text AS path
+  FROM employee WHERE manager_id IS NULL AND dept_id = 1
+  UNION ALL
+  SELECT e.employee_id, e.full_name, e.manager_id, o.depth + 1, o.path || ' > ' || e.full_name
+  FROM employee e JOIN org o ON e.manager_id = o.employee_id)
+SELECT depth, count(*) AS people, min(path) AS example_path FROM org GROUP BY depth ORDER BY depth;
+ depth | people |              example_path               
+-------+--------+-----------------------------------------
+     0 |      1 | Aditya Iyer
+     1 |     15 | Aditya Iyer > Aadhya Gupta
+     2 |     24 | Aditya Iyer > Aadhya Gupta > Aadhya Rao
+(3 rows)
+
+== Q9  SELF-JOIN employee–manager: days on which a manager and >= 3 direct reports were all in the office
+SELECT m.full_name AS manager, lower(bm.period)::date AS day, count(DISTINCT r.employee_id) AS reports_present
+FROM employee m
+JOIN employee r ON r.manager_id = m.employee_id
+JOIN booking bm ON bm.employee_id = m.employee_id AND bm.status = 'COMPLETED'
+JOIN booking br ON br.employee_id = r.employee_id AND br.status = 'COMPLETED' AND lower(br.period)::date = lower(bm.period)::date
+GROUP BY m.full_name, lower(bm.period)::date HAVING count(DISTINCT r.employee_id) >= 3
+ORDER BY reports_present DESC, day DESC LIMIT 10;
+   manager    |    day     | reports_present 
+--------------+------------+-----------------
+ Aditya Iyer  | 2026-10-21 |               8
+ Aditya Iyer  | 2026-10-20 |               8
+ Aditya Iyer  | 2026-10-22 |               7
+ Aditya Iyer  | 2026-10-08 |               7
+ Aditya Iyer  | 2026-11-04 |               6
+ Tara Mishra  | 2026-10-30 |               6
+ Aditya Iyer  | 2026-10-27 |               6
+ Tanvi Yadav  | 2026-10-20 |               5
+ Simran Menon | 2026-10-15 |               5
+ Aadhya Gupta | 2026-11-30 |               4
+(10 rows)
+
+== Q10 SET OPERATIONS: employees who worked from BOTH offices (INTERSECT) / booked rooms but never a desk (EXCEPT)
+SELECT e.emp_code, e.full_name FROM employee e WHERE e.employee_id IN (
+  SELECT b.employee_id FROM booking b JOIN workspace w USING (workspace_id) JOIN zone z USING (zone_id) JOIN floor f USING (floor_id) WHERE f.office_id = 1 AND b.status = 'COMPLETED'
+  INTERSECT
+  SELECT b.employee_id FROM booking b JOIN workspace w USING (workspace_id) JOIN zone z USING (zone_id) JOIN floor f USING (floor_id) WHERE f.office_id = 2 AND b.status = 'COMPLETED')
+ORDER BY 1 LIMIT 10;
+ emp_code |    full_name    
+----------+-----------------
+ E1001    | Aditya Iyer
+ E1002    | Aadhya Gupta
+ E1003    | Atharv Nair
+ E1005    | Simran Menon
+ E1006    | Kiara Rao
+ E1007    | Aditya Kulkarni
+ E1008    | Krishna Agarwal
+ E1009    | Nidhi Kulkarni
+ E1010    | Saanvi Mehta
+ E1012    | Nidhi Saxena
+(10 rows)
+
+SELECT count(*) AS room_only_bookers FROM (
+  SELECT employee_id FROM booking JOIN workspace USING (workspace_id) WHERE ws_kind = 'ROOM'
+  EXCEPT
+  SELECT employee_id FROM booking JOIN workspace USING (workspace_id) WHERE ws_kind = 'DESK') x;
+ room_only_bookers 
+-------------------
+                 1
+(1 row)
+
+SELECT 'desk' AS kind, count(*) FROM booking JOIN workspace USING (workspace_id) WHERE ws_kind = 'DESK'
+UNION ALL
+SELECT 'room', count(*) FROM booking JOIN workspace USING (workspace_id) WHERE ws_kind = 'ROOM';
+ kind | count 
+------+-------
+ desk |  2436
+ room |   673
+(2 rows)
+
+== Q11 FULL OUTER JOIN: badge-in days vs completed bookings (people in office without a desk, and desks used without a swipe)
+WITH swipes AS (SELECT DISTINCT employee_id, event_ts::date AS day FROM access_log WHERE direction = 'IN' AND granted),
+     used   AS (SELECT DISTINCT employee_id, lower(period)::date AS day FROM booking b JOIN workspace w USING (workspace_id)
+                WHERE w.ws_kind = 'DESK' AND b.status = 'COMPLETED')
+SELECT CASE WHEN s.employee_id IS NULL THEN 'Desk used, no badge swipe'
+            WHEN u.employee_id IS NULL THEN 'In office, no desk booked' END AS anomaly, count(*) AS cases
+FROM swipes s FULL OUTER JOIN used u ON u.employee_id = s.employee_id AND u.day = s.day
+WHERE s.employee_id IS NULL OR u.employee_id IS NULL GROUP BY 1;
+ anomaly | cases 
+---------+-------
+(0 rows)
+
+== Q12 CROSS JOIN: amenity coverage matrix per zone (how many workspaces in each zone offer each amenity)
+SELECT z.zone_code, a.amenity_code, count(wa.workspace_id) AS workspaces_with_it
+FROM zone z CROSS JOIN amenity a
+LEFT JOIN workspace w ON w.zone_id = z.zone_id
+LEFT JOIN workspace_amenity wa ON wa.workspace_id = w.workspace_id AND wa.amenity_id = a.amenity_id
+WHERE a.amenity_code IN ('VC','DOCK','STANDDESK')
+GROUP BY z.zone_code, a.amenity_code HAVING count(wa.workspace_id) > 0 ORDER BY z.zone_code, a.amenity_code;
+  zone_code  | amenity_code | workspaces_with_it 
+-------------+--------------+--------------------
+ BLR1-HOT    | DOCK         |                  4
+ BLR1-HOT    | STANDDESK    |                  4
+ BLR1-MEET   | VC           |                  5
+ BLR1-QUIET  | DOCK         |                  4
+ BLR1-QUIET  | STANDDESK    |                  5
+ BLR2-COLLAB | DOCK         |                  3
+ BLR2-COLLAB | STANDDESK    |                  2
+ BLR2-COLLAB | VC           |                  1
+ BLR2-ENG    | STANDDESK    |                  5
+ BLR3-EXEC   | DOCK         |                  2
+ BLR3-FOCUS  | DOCK         |                  2
+ BLR3-FOCUS  | STANDDESK    |                  2
+ BLR3-MEET   | VC           |                  3
+ PNQ1-MEET   | VC           |                  2
+ PNQ1-OPEN   | DOCK         |                  4
+ PNQ1-OPEN   | STANDDESK    |                  5
+ PNQ2-QUIET  | DOCK         |                  3
+ PNQ2-QUIET  | STANDDESK    |                  1
+ PNQ2-SALES  | DOCK         |                  4
+ PNQ2-SALES  | STANDDESK    |                  2
+(20 rows)
+
+== Q13 Correlated subquery: employees booking more often than their department average
+SELECT e.emp_code, e.full_name, d.dept_code,
+       (SELECT count(*) FROM booking b WHERE b.employee_id = e.employee_id AND b.status = 'COMPLETED') AS my_bookings
+FROM employee e JOIN department d USING (dept_id)
+WHERE (SELECT count(*) FROM booking b WHERE b.employee_id = e.employee_id AND b.status = 'COMPLETED')
+    > (SELECT count(*)::numeric / count(DISTINCT e2.employee_id) FROM employee e2 LEFT JOIN booking b2 ON b2.employee_id = e2.employee_id AND b2.status = 'COMPLETED'
+        WHERE e2.dept_id = e.dept_id) * 1.5
+ORDER BY my_bookings DESC LIMIT 10;
+ emp_code |  full_name   | dept_code | my_bookings 
+----------+--------------+-----------+-------------
+ E1005    | Simran Menon | ENG       |          28
+(1 row)
+
+== Q14 LAG: idle gap between consecutive uses of the same meeting room (turnover analysis)
+SELECT ws_code, round(AVG(gap_min)) AS avg_idle_gap_min, count(*) AS turnovers
+FROM (SELECT w.ws_code, EXTRACT(EPOCH FROM lower(b.period) - LAG(upper(b.period)) OVER (PARTITION BY b.workspace_id, lower(b.period)::date ORDER BY lower(b.period))) / 60 AS gap_min
+      FROM booking b JOIN workspace w USING (workspace_id) WHERE w.ws_kind = 'ROOM' AND b.status = 'COMPLETED') g
+WHERE gap_min IS NOT NULL GROUP BY ws_code ORDER BY avg_idle_gap_min LIMIT 10;
+  ws_code  | avg_idle_gap_min | turnovers 
+-----------+------------------+-----------
+ RM-DECCAN |               60 |        12
+ RM-TOWN   |               72 |         5
+ RM-SAHYA  |               72 |         5
+ RM-NOVA   |               80 |         3
+ RM-ACAD   |              127 |         9
+ RM-VEGA   |              129 |         7
+ RM-KAVERI |              138 |        10
+ RM-PNQPOD |              147 |         9
+ RM-POD1   |              195 |         8
+ RM-SIRIUS |              213 |         9
+(10 rows)
+
+== Q15 ROLLUP: completed bookings by office and floor with sub-totals
+SELECT COALESCE(o.office_code,'ALL') AS office, COALESCE(f.floor_no::text,'ALL') AS floor, count(*) AS bookings
+FROM booking b JOIN workspace w USING (workspace_id) JOIN zone z USING (zone_id) JOIN floor f USING (floor_id) JOIN office o USING (office_id)
+WHERE b.status = 'COMPLETED' GROUP BY ROLLUP (o.office_code, f.floor_no) ORDER BY o.office_code NULLS LAST, f.floor_no NULLS LAST;
+ office  | floor | bookings 
+---------+-------+----------
+ BLR-HQ  | 1     |      769
+ BLR-HQ  | 2     |      405
+ BLR-HQ  | 3     |      280
+ BLR-HQ  | ALL   |     1454
+ PNQ-HUB | 1     |      422
+ PNQ-HUB | 2     |      155
+ PNQ-HUB | ALL   |      577
+ ALL     | ALL   |     2031
+(8 rows)
+
+== Q16 Cancellation and late-cancellation rate per department (aggregate FILTER)
+SELECT d.dept_code, count(*) AS bookings, count(c.cancellation_id) AS cancelled,
+       count(c.cancellation_id) FILTER (WHERE c.late_cancel) AS late_cancels,
+       ROUND(100.0 * count(c.cancellation_id) / count(*), 1) AS cancel_pct
+FROM booking b JOIN employee e USING (employee_id) JOIN department d USING (dept_id)
+LEFT JOIN cancellation c USING (booking_id) GROUP BY d.dept_code ORDER BY cancel_pct DESC;
+ dept_code | bookings | cancelled | late_cancels | cancel_pct 
+-----------+----------+-----------+--------------+------------
+ FIN       |      205 |        22 |            4 |       10.7
+ HR        |      181 |        17 |            0 |        9.4
+ ENG       |      988 |        88 |           10 |        8.9
+ SAL       |      491 |        42 |            6 |        8.6
+ MKT       |      270 |        23 |            3 |        8.5
+ DES       |      238 |        20 |            3 |        8.4
+ FAC       |      358 |        28 |            5 |        7.8
+ PRD       |      378 |        26 |            4 |        6.9
+(8 rows)
+
+== Q17 GROUPING SETS: bookings by weekday and by zone type in one result
+SELECT to_char(lower(b.period), 'Dy') AS weekday, z.zone_type, count(*) AS bookings, GROUPING(z.zone_type) AS is_weekday_total
+FROM booking b JOIN workspace w USING (workspace_id) JOIN zone z USING (zone_id)
+WHERE b.status = 'COMPLETED'
+GROUP BY GROUPING SETS ((to_char(lower(b.period), 'Dy')), (z.zone_type)) ORDER BY 4, 1, 2;
+ weekday | zone_type | bookings | is_weekday_total 
+---------+-----------+----------+------------------
+ —       | COLLAB    |      997 |                0
+ —       | EXECUTIVE |       25 |                0
+ —       | FOCUS     |      167 |                0
+ —       | MEETING   |      327 |                0
+ —       | QUIET     |      332 |                0
+ —       | TEAM      |      183 |                0
+ Fri     | —         |      422 |                1
+ Mon     | —         |      377 |                1
+ Thu     | —         |      434 |                1
+ Tue     | —         |      389 |                1
+ Wed     | —         |      409 |                1
+(11 rows)
+
+== Q18 Views and functions in action
+SELECT current_state, ws_kind, count(*) FROM v_current_availability GROUP BY 1, 2 ORDER BY 1, 2;
+ current_state | ws_kind | count 
+---------------+---------+-------
+ FREE          | DESK    |    74
+ FREE          | ROOM    |    14
+ MAINTENANCE   | DESK    |     1
+ RETIRED       | DESK    |     1
+(4 rows)
+
+SELECT * FROM v_room_finder WHERE capacity >= 10 ORDER BY capacity;
+  ws_code  | room_name | room_type | capacity | office_code | floor_no |              amenities               
+-----------+-----------+-----------+----------+-------------+----------+--------------------------------------
+ RM-SIRIUS | Sirius    | MEETING   |       10 | BLR-HQ      |        1 | PHONE, TV, VC, WHITEBOARD
+ RM-VEGA   | Vega      | MEETING   |       12 | BLR-HQ      |        1 | PHONE, TV, VC, WHITEBOARD
+ RM-KAVERI | Kaveri    | MEETING   |       16 | BLR-HQ      |        1 | PHONE, TV, VC, WHITEBOARD
+ RM-DECCAN | Deccan    | MEETING   |       20 | PNQ-HUB     |        1 | PHONE, PROJECTOR, TV, VC, WHITEBOARD
+ RM-ATLAS  | Atlas     | BOARDROOM |       24 | BLR-HQ      |        3 | PHONE, PROJECTOR, TV, VC, WHITEBOARD
+ RM-ACAD   | Academy   | TRAINING  |       40 | BLR-HQ      |        3 | PHONE, PROJECTOR, TV, VC, WHITEBOARD
+ RM-TOWN   | Town Hall | TRAINING  |       60 | BLR-HQ      |        2 | PHONE, PROJECTOR, TV, VC, WHITEBOARD
+(7 rows)
+
+SELECT * FROM fn_free_desks('BLR1-HOT', (CURRENT_DATE + 1) + TIME '10:00', (CURRENT_DATE + 1) + TIME '18:00') LIMIT 5;
+ workspace_id | ws_code  | monitors 
+--------------+----------+----------
+            2 | DESK-102 |        2
+            8 | DESK-108 |        1
+(2 rows)
+
+== Q19 Index demo: GiST index on tsrange vs no index – 200 000 synthetic bookings
+BEGIN;
+BEGIN
+CREATE TEMP TABLE perf_booking AS
+SELECT g AS id, (g % 500) + 1 AS ws, tsrange(localtimestamp::date - 400 + ((g / 500) % 800) * INTERVAL '12 hours',
+                                            localtimestamp::date - 400 + ((g / 500) % 800) * INTERVAL '12 hours' + INTERVAL '8 hours') AS period
+FROM generate_series(1, 200000) g;
+SELECT 200000
+ANALYZE perf_booking;
+ANALYZE
+EXPLAIN ANALYZE SELECT count(*) FROM perf_booking WHERE ws = 42 AND period && tsrange(localtimestamp::date + TIME '10:00', localtimestamp::date + TIME '12:00');
+                                                                                    QUERY PLAN                                                                                     
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Aggregate  (cost=7972.00..7972.01 rows=1 width=8) (actual time=20.975..20.976 rows=1 loops=1)
+   ->  Seq Scan on perf_booking  (cost=0.00..7972.00 rows=1 width=0) (actual time=20.969..20.970 rows=0 loops=1)
+         Filter: ((ws = 42) AND (period && tsrange(((LOCALTIMESTAMP)::date + '10:00:00'::time without time zone), ((LOCALTIMESTAMP)::date + '12:00:00'::time without time zone))))
+         Rows Removed by Filter: 200000
+ Planning Time: 0.131 ms
+ Execution Time: 21.001 ms
+(6 rows)
+
+CREATE INDEX idx_perf_gist ON perf_booking USING gist (ws, period);
+CREATE INDEX
+ANALYZE perf_booking;
+ANALYZE
+EXPLAIN ANALYZE SELECT count(*) FROM perf_booking WHERE ws = 42 AND period && tsrange(localtimestamp::date + TIME '10:00', localtimestamp::date + TIME '12:00');
+                                                                                      QUERY PLAN                                                                                       
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Aggregate  (cost=8.32..8.33 rows=1 width=8) (actual time=0.017..0.017 rows=1 loops=1)
+   ->  Index Only Scan using idx_perf_gist on perf_booking  (cost=0.30..8.32 rows=1 width=0) (actual time=0.014..0.015 rows=0 loops=1)
+         Index Cond: ((ws = 42) AND (period && tsrange(((LOCALTIMESTAMP)::date + '10:00:00'::time without time zone), ((LOCALTIMESTAMP)::date + '12:00:00'::time without time zone))))
+         Heap Fetches: 0
+ Planning Time: 0.129 ms
+ Execution Time: 0.035 ms
+(6 rows)
+
+ROLLBACK;
+ROLLBACK
